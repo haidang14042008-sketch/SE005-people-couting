@@ -16,7 +16,7 @@ flowchart LR
     FE -->|Hiển thị số lượng & ảnh kết quả| U
 ```
 
-- **Input:** 1 tệp ảnh (`JPG`, `PNG`, `WEBP`, `BMP`, tối đa 15 MB) + chế độ nhận diện (`auto` / `standard` / `crowd`) và ngưỡng tin cậy mặc định `0.30`.
+- **Input:** 1 tệp ảnh (`JPG`, `PNG`, `WEBP`, `BMP`, tối đa 15 MB) **hoặc luồng Camera trực tiếp** (webcam máy tính / camera điện thoại trước & sau) + chế độ nhận diện (`auto` / `standard` / `crowd` / `live`) và ngưỡng tin cậy mặc định `0.30`.
 - **AI Model:** `yolo11m.pt` (Ultralytics YOLO11 medium, huấn luyện sẵn trên tập dữ liệu COCO) kết hợp **đa tỉ lệ thích ứng (`640px` cho ảnh cận cảnh/selfie, `1280px` + quét chia ô `2×2` cho đám đông)** và **YuNet Face Fusion** (`face_detection_yunet_2023mar.onnx`, 227 KB) để bổ sung người chỉ lộ mặt/đầu khi thân bị che khuất. Chạy hoàn toàn offline trên CPU, không cần API key.
 - **Output:** Tổng số người đếm được, ảnh đã vẽ khung đánh số `#1, #2, ...` kèm độ tin cậy `%`, và bảng chi tiết tọa độ.
 

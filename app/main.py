@@ -52,6 +52,7 @@ async def count_people_endpoint(
     file: UploadFile = File(...),
     confidence: float = Form(DEFAULT_CONFIDENCE),
     mode: str = Form("auto"),
+    include_image: bool = Form(True),
 ) -> dict:
     if not (0.05 <= confidence <= 0.95):
         raise HTTPException(
@@ -62,7 +63,7 @@ async def count_people_endpoint(
     if mode not in VALID_MODES:
         raise HTTPException(
             status_code=400,
-            detail="Mode must be one of: auto, standard, crowd.",
+            detail="Mode must be one of: auto, standard, crowd, live.",
         )
 
     filename = (file.filename or "").lower()
@@ -92,7 +93,12 @@ async def count_people_endpoint(
             detail="Could not decode image. Please upload a valid photo.",
         ) from exc
 
-    result = counter.count_people(image=image, confidence=confidence, mode=mode)
+    result = counter.count_people(
+        image=image,
+        confidence=confidence,
+        mode=mode,
+        include_annotated_image=include_image,
+    )
     return {
         "count": result.count,
         "model": result.model_name,

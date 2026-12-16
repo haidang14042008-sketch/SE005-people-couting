@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SE005 · People Counting — Đếm người trong ảnh</title>
+  <title>SE005 · People Counting — Đếm người trong ảnh &amp; Camera</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
     <div class="container topbar-inner">
       <div class="brand">
         <span class="badge">SE005 Final Project</span>
-        <h1>People Counting <span class="muted">· Đếm người trong ảnh</span></h1>
+        <h1>People Counting <span class="muted">· Đếm người ảnh &amp; Camera</span></h1>
       </div>
       <div class="model-pill" id="healthStatus">Model: YOLO11m Đa tỉ lệ + YuNet Face Fusion</div>
     </div>
@@ -22,34 +22,88 @@
       <!-- Left: Input Panel -->
       <div class="card">
         <div class="card-header">
-          <h2>1. Chọn ảnh đầu vào</h2>
-          <p class="subtitle">Tải lên một ảnh chụp nhóm người hoặc đám đông (JPG, PNG, WEBP).</p>
-        </div>
-
-        <label class="dropzone" id="dropzone" for="imageInput">
-          <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp,image/bmp" hidden />
-          <div class="dropzone-placeholder" id="placeholder">
-            <div class="upload-icon" aria-hidden="true">📷</div>
-            <p class="dropzone-title">Kéo thả ảnh vào đây hoặc <span>chọn tệp</span></p>
-            <p class="dropzone-hint">Hỗ trợ JPG, PNG, WEBP · Tối đa 15 MB</p>
+          <div class="source-tabs" role="tablist" aria-label="Chọn nguồn đầu vào">
+            <button type="button" class="tab-btn active" id="tabUpload" role="tab" aria-selected="true">
+              📷 Tải ảnh lên
+            </button>
+            <button type="button" class="tab-btn" id="tabCamera" role="tab" aria-selected="false">
+              🎥 Camera trực tiếp
+            </button>
           </div>
-          <img id="previewImage" class="preview-image hidden" alt="Ảnh xem trước" />
-        </label>
-
-        <div class="file-bar hidden" id="fileBar">
-          <span id="fileName" class="file-name"></span>
-          <button type="button" class="btn-link" id="clearBtn">Đổi ảnh khác</button>
+          <p class="subtitle" id="inputSubtitle">Tải lên một ảnh chụp nhóm người hoặc đám đông (JPG, PNG, WEBP).</p>
         </div>
 
-        <div class="mode-row">
-          <label for="modeSelect" class="mode-label">Chế độ nhận diện</label>
-          <select id="modeSelect" class="mode-select">
-            <option value="auto" selected>Tự động (Auto · Cận cảnh 640px / Đám đông 1280px + Face)</option>
-            <option value="standard">Tiêu chuẩn (Nhanh · Đa tỉ lệ + Face Fusion)</option>
-            <option value="crowd">Đám đông dày (Luôn quét chia ô 2×2 + Face Fusion)</option>
-          </select>
+        <!-- Panel A: Photo Upload -->
+        <div id="uploadPane">
+          <label class="dropzone" id="dropzone" for="imageInput">
+            <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp,image/bmp" hidden />
+            <div class="dropzone-placeholder" id="placeholder">
+              <div class="upload-icon" aria-hidden="true">📷</div>
+              <p class="dropzone-title">Kéo thả ảnh vào đây hoặc <span>chọn tệp</span></p>
+              <p class="dropzone-hint">Hỗ trợ JPG, PNG, WEBP · Tối đa 15 MB</p>
+            </div>
+            <img id="previewImage" class="preview-image hidden" alt="Ảnh xem trước" />
+          </label>
+
+          <div class="file-bar hidden" id="fileBar">
+            <span id="fileName" class="file-name"></span>
+            <button type="button" class="btn-link" id="clearBtn">Đổi ảnh khác</button>
+          </div>
+
+          <div class="mode-row">
+            <label for="modeSelect" class="mode-label">Chế độ nhận diện</label>
+            <select id="modeSelect" class="mode-select">
+              <option value="auto" selected>Tự động (Auto · Cận cảnh 640px / Đám đông 1280px + Face)</option>
+              <option value="standard">Tiêu chuẩn (Nhanh · Đa tỉ lệ + Face Fusion)</option>
+              <option value="crowd">Đám đông dày (Luôn quét chia ô 2×2 + Face Fusion)</option>
+            </select>
+          </div>
+
+          <button type="button" id="countBtn" class="btn-primary" disabled>
+            <span class="btn-text">Đếm người (Count People)</span>
+            <span class="spinner hidden" id="spinner"></span>
+          </button>
         </div>
 
+        <!-- Panel B: Live Camera -->
+        <div id="cameraPane" class="hidden">
+          <div class="camera-stage" id="cameraStage">
+            <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
+            <canvas id="cameraOverlay" class="camera-overlay"></canvas>
+            <div class="camera-placeholder" id="cameraPlaceholder">
+              <div class="upload-icon" aria-hidden="true">🎥</div>
+              <p class="dropzone-title">Bật webcam máy tính hoặc camera điện thoại</p>
+              <p class="dropzone-hint">Tự động vẽ khung và cập nhật số người liên tục theo thời gian thực</p>
+            </div>
+            <div class="live-badge hidden" id="liveBadge">
+              <span class="live-dot"></span>
+              <span id="liveBadgeText">LIVE · 0 người</span>
+            </div>
+          </div>
+
+          <div class="camera-actions">
+            <button type="button" id="toggleCameraBtn" class="btn-primary">
+              <span id="toggleCameraText">▶ Bật Camera &amp; Đếm trực tiếp</span>
+            </button>
+            <div class="camera-sub-actions">
+              <button type="button" id="switchCameraBtn" class="btn-secondary" disabled>
+                🔄 Đổi cam (Trước/Sau)
+              </button>
+              <button type="button" id="snapshotBtn" class="btn-secondary" disabled>
+                📸 Chụp &amp; Phân tích kỹ
+              </button>
+            </div>
+          </div>
+
+          <div class="mobile-capture-box">
+            <input type="file" id="mobileCameraInput" accept="image/*" capture="environment" hidden />
+            <button type="button" id="mobileCaptureBtn" class="btn-link">
+              📱 Chụp nhanh bằng app Camera điện thoại (dùng khi truy cập qua HTTP Wi-Fi)
+            </button>
+          </div>
+        </div>
+
+        <!-- Shared Advanced Confidence Control -->
         <details class="advanced-panel">
           <summary>Tùy chỉnh nâng cao · Ngưỡng tin cậy: <strong id="confidenceSummary">0.30</strong></summary>
           <div class="control-row">
@@ -58,14 +112,9 @@
               <span class="slider-value" id="confidenceValue">0.30</span>
             </div>
             <input type="range" id="confidenceRange" min="0.10" max="0.85" step="0.05" value="0.30" />
-            <p class="control-hint">Mặc định 0.30 đã tối ưu cho YOLO11m trên cả ảnh ít người và đám đông — thường không cần chỉnh lại.</p>
+            <p class="control-hint">Mặc định 0.30 đã tối ưu cho cả ảnh và camera trực tiếp — thường không cần chỉnh lại.</p>
           </div>
         </details>
-
-        <button type="button" id="countBtn" class="btn-primary" disabled>
-          <span class="btn-text">Đếm người (Count People)</span>
-          <span class="spinner hidden" id="spinner"></span>
-        </button>
 
         <div class="alert-error hidden" id="errorBox" role="alert"></div>
       </div>
@@ -88,7 +137,7 @@
           <div class="count-meta">
             <div class="count-label" id="countLabel">Chưa có kết quả</div>
             <div class="meta-chips" id="metaChips">
-              <span class="chip">Tải ảnh và bấm nút để chạy</span>
+              <span class="chip">Tải ảnh hoặc bật Camera để bắt đầu</span>
             </div>
           </div>
         </div>
@@ -123,7 +172,7 @@
     <section class="flow-strip" aria-label="Luồng hoạt động của hệ thống">
       <div class="flow-step">
         <span class="step-num">Input</span>
-        <span>1 ảnh đám đông / nhóm người</span>
+        <span>1 ảnh hoặc khung hình Camera trực tiếp</span>
       </div>
       <div class="flow-arrow">→</div>
       <div class="flow-step">
@@ -133,7 +182,7 @@
       <div class="flow-arrow">→</div>
       <div class="flow-step">
         <span class="step-num">Output</span>
-        <span>Tổng số người + ảnh đánh dấu khung</span>
+        <span>Tổng số người + khung nhận diện thời gian thực</span>
       </div>
     </section>
   </main>

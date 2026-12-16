@@ -143,3 +143,20 @@ def test_tiered_stage_rows_no_face_stealing() -> None:
     assert sum(1 for b in fused if b.source == "face") == 1
     added_face = next(b for b in fused if b.source == "face")
     assert added_face.cy > 200  # Must be the front-row person, NOT a duplicate on back_row_body's head!
+
+
+def test_live_camera_mode_fast_without_image() -> None:
+    img_path = TEST_IMAGES_DIR / "case1_small_group.jpg"
+    with TestClient(app) as client:
+        with img_path.open("rb") as f:
+            response = client.post(
+                "/api/count",
+                files={"file": (img_path.name, f.read(), "image/jpeg")},
+                data={"confidence": "0.30", "mode": "live", "include_image": "false"},
+            )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] == 4
+    assert body["tiling_used"] is False
+    assert body["annotated_image"] == ""
+    assert len(body["detections"]) == 4

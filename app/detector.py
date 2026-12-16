@@ -28,7 +28,7 @@ TILE_OVERLAP = 0.25
 FACE_SCORE_NORMAL = 0.68
 FACE_SCORE_CROWD = 0.50
 FACE_MAX_SIDE = 1600
-VALID_MODES = {"auto", "standard", "crowd"}
+VALID_MODES = {"auto", "standard", "crowd", "live"}
 
 _MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 _PREFERRED_LOCAL = _MODELS_DIR / "yolo11m.pt"
@@ -568,6 +568,7 @@ class PeopleCounter:
         image: Image.Image,
         confidence: float = DEFAULT_CONFIDENCE,
         mode: str = "auto",
+        include_annotated_image: bool = True,
     ) -> CountResult:
         """Detect and count people in a single PIL image."""
         normalized_mode = mode if mode in VALID_MODES else "auto"
@@ -576,7 +577,7 @@ class PeopleCounter:
 
         start = time.perf_counter()
 
-        # Pass 1: Fast native-scale pass (640px) — ideal for close-ups & selfies
+        # Pass 1: Fast native-scale pass (640px) — ideal for close-ups, selfies & live video
         boxes_640 = self._predict_boxes(
             normalized,
             confidence=confidence,
@@ -585,32 +586,37 @@ class PeopleCounter:
             max_det=500,
         )
 
-        # Pass 2: Conditional high-res pass (1280px) — ideal for medium/distant scenes
-        use_highres = self._needs_highres_pass(boxes_640, height, normalized_mode)
-        if use_highres:
-            boxes_1280 = self._predict_boxes(
-                normalized,
-                confidence=confidence,
-                imgsz=HIGHRES_IMGSZ,
-                source="global_1280",
-                max_det=500,
-            )
-            # Keep large close-up foreground boxes from 640px + all high-res 1280px boxes
-            large_640 = [b for b in boxes_640 if b.height >= height * 0.42]
-            global_merged = self._merge_body_boxes(large_640 + boxes_1280, height)
-            strategy = "Đa tỉ lệ (640px + 1280px)"
+        if normalized_mode == "live":
+            body_boxes = self._merge_body_boxes(boxes_640, height)
+            tiling_used = False
+            strategy = "Camera trực tiếp (640px)"
         else:
-            global_merged = self._merge_body_boxes(boxes_640, height)
-            strategy = "Cận cảnh (640px)"
+            # Pass 2: Conditional high-res pass (1280px) — ideal for medium/distant scenes
+            use_highres = self._needs_highres_pass(boxes_640, height, normalized_mode)
+            if use_highres:
+                boxes_1280 = self._predict_boxes(
+                    normalized,
+                    confidence=confidence,
+                    imgsz=HIGHRES_IMGSZ,
+                    source="global_1280",
+                    max_det=500,
+                )
+                # Keep large close-up foreground boxes from 640px + all high-res 1280px boxes
+                large_640 = [b for b in boxes_640 if b.height >= height * 0.42]
+                global_merged = self._merge_body_boxes(large_640 + boxes_1280, height)
+                strategy = "Đa tỉ lệ (640px + 1280px)"
+            else:
+                global_merged = self._merge_body_boxes(boxes_640, height)
+                strategy = "Cận cảnh (640px)"
 
-        # Pass 3: Adaptive 2x2 overlapping tiling for dense crowds
-        tiling_used = self._should_use_tiling(global_merged, height, normalized_mode)
-        if tiling_used:
-            tile_boxes = self._run_tiled_pass(normalized, confidence=confidence)
-            body_boxes = self._merge_body_boxes(global_merged + tile_boxes, height)
-            strategy = "Đám đông (1280px + Chia ô 2×2)"
-        else:
-            body_boxes = global_merged
+            # Pass 3: Adaptive 2x2 overlapping tiling for dense crowds
+            tiling_used = self._should_use_tiling(global_merged, height, normalized_mode)
+            if tiling_used:
+                tile_boxes = self._run_tiled_pass(normalized, confidence=confidence)
+                body_boxes = self._merge_body_boxes(global_merged + tile_boxes, height)
+                strategy = "Đám đông (1280px + Chia ô 2×2)"
+            else:
+                body_boxes = global_merged
 
         # Pass 4: YuNet Face-Body 1-to-1 Fusion (uses upscaled 2x2 tiles on dense crowds)
         face_boxes = self._detect_faces(normalized, dense_crowd=tiling_used, confidence=confidence)
@@ -637,8 +643,11 @@ class PeopleCounter:
             for idx, b in enumerate(final_boxes, start=1)
         ]
 
-        annotated = self._draw_annotations(normalized, detections)
-        data_url = self._encode_jpeg_data_url(annotated)
+        if include_annotated_image:
+            annotated = self._draw_annotations(normalized, detections)
+            data_url = self._encode_jpeg_data_url(annotated)
+        else:
+            data_url = ""
 
         return CountResult(
             count=len(detections),
