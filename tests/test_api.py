@@ -54,6 +54,20 @@ def test_rejects_invalid_confidence() -> None:
     assert response.status_code == 400
 
 
+def test_rejects_invalid_mode() -> None:
+    img = Image.new("RGB", (64, 64), color=(240, 240, 240))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/count",
+            files={"file": ("blank.png", buf.getvalue(), "image/png")},
+            data={"confidence": "0.30", "mode": "invalid_mode"},
+        )
+    assert response.status_code == 400
+
+
 def test_count_on_blank_image_returns_zero() -> None:
     img = Image.new("RGB", (320, 240), color=(235, 240, 245))
     buf = io.BytesIO()
@@ -63,11 +77,12 @@ def test_count_on_blank_image_returns_zero() -> None:
         response = client.post(
             "/api/count",
             files={"file": ("blank.jpg", buf.getvalue(), "image/jpeg")},
-            data={"confidence": "0.25"},
+            data={"confidence": "0.30", "mode": "auto"},
         )
     assert response.status_code == 200
     body = response.json()
     assert body["count"] == 0
+    assert body["tiling_used"] is False
     assert body["detections"] == []
     assert body["annotated_image"].startswith("data:image/jpeg;base64,")
 
@@ -83,10 +98,11 @@ def test_count_on_bundled_test_images() -> None:
                 response = client.post(
                     "/api/count",
                     files={"file": (img_path.name, f.read(), mime)},
-                    data={"confidence": "0.25"},
+                    data={"confidence": "0.30", "mode": "auto"},
                 )
             assert response.status_code == 200, f"Failed on {img_path.name}: {response.text}"
             body = response.json()
             assert isinstance(body["count"], int)
             assert body["count"] >= 0
+            assert isinstance(body["tiling_used"], bool)
             assert len(body["detections"]) == body["count"]

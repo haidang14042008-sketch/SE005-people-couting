@@ -2,7 +2,7 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    MODEL_PATH=/app/models/yolov8n.pt \
+    MODEL_PATH=/app/models/yolo11m.pt \
     YOLO_CONFIG_DIR=/tmp/Ultralytics
 
 WORKDIR /app
@@ -21,9 +21,9 @@ RUN pip install --no-cache-dir --upgrade pip \
        torch torchvision --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r requirements.txt
 
-# Pre-download pretrained YOLOv8n weights so container works offline at demo time
+# Pre-download pretrained YOLO11m weights so container works offline at demo time
 RUN mkdir -p /app/models \
-    && python -c "from ultralytics import YOLO; YOLO('/app/models/yolov8n.pt')"
+    && python -c "from ultralytics import YOLO; YOLO('/app/models/yolo11m.pt')"
 
 COPY app ./app
 

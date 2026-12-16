@@ -173,7 +173,7 @@ def build_presentation() -> Path:
     stf = sub.text_frame
     stf.word_wrap = True
     sp = stf.paragraphs[0]
-    sp.text = "Ứng dụng web AI đếm số người trong ảnh đám đông — FastAPI · Pretrained YOLOv8n · Docker"
+    sp.text = "Ứng dụng web AI đếm số người trong ảnh đám đông — FastAPI · Pretrained YOLO11m (1280px) · Docker"
     sp.font.name = FONT_NAME
     sp.font.size = Pt(20)
     sp.font.color.rgb = RGBColor(203, 213, 225)
@@ -258,7 +258,7 @@ def build_presentation() -> Path:
         ("1. INPUT", "Người dùng tải 1 ảnh\n& chọn ngưỡng\nconfidence (0.25)"),
         ("2. WEB UI", "HTML / CSS / JS\ngửi POST /api/count\ndạng multipart"),
         ("3. FASTAPI", "Kiểm tra tệp ảnh,\nchuẩn hóa hướng\nEXIF bằng Pillow"),
-        ("4. YOLOv8n", "Pretrained COCO\nlọc riêng lớp\nclasses=[0] (person)"),
+        ("4. YOLO11m", "Pretrained COCO\n1280px + Auto Tiling\nlọc classes=[0]"),
         ("5. OUTPUT", "Tổng số người +\nảnh khung đánh số\n+ bảng chi tiết"),
     ]
     start_x = 0.65
@@ -307,11 +307,11 @@ def build_presentation() -> Path:
         4.55,
         11.4,
         1.95,
-        "Vì sao chọn Pretrained YOLOv8n?",
+        "Vì sao nâng cấp từ YOLOv8n lên Pretrained YOLO11m (1280px + Auto Tiling)?",
         [
-            "Nhẹ (~6.2 MB) và nhanh trên CPU (~170 ms/ảnh sau khi nạp), phù hợp demo trực tiếp trên laptop không có GPU.",
-            "Lọc cứng classes=[0] ('person') giúp bỏ qua balo, ghế, cây cối hay xe cộ ngay trong lời gọi model.predict().",
-            "Không cần huấn luyện lại hay dùng API key trả phí — đúng phạm vi hiểu Input/Model/Output của SE005.",
+            "Thử nghiệm ban đầu với YOLOv8n (640px) bỏ sót nhiều người ở xa/đám đông và nhạy với ngưỡng confidence.",
+            "YOLO11m ở độ phân giải 1280px + IoU 0.60 + tự động quét chia ô 2×2 giúp giữ 1 ngưỡng cố định 0.30 vẫn rất ổn định.",
+            "Chạy hoàn toàn offline trên CPU, không cần API key — đúng phạm vi hiểu Input/Model/Output của SE005.",
         ],
         font_size=13.5,
     )
@@ -360,7 +360,7 @@ def build_presentation() -> Path:
     docker_lines = [
         "1. Base image: python:3.11-slim",
         "2. Cài PyTorch CPU wheel để tối ưu dung lượng",
-        "3. Tải sẵn trọng số yolov8n.pt ngay lúc build image",
+        "3. Tải sẵn trọng số yolo11m.pt ngay lúc build image",
         "4. Chạy container với 1 câu lệnh:",
         "    docker compose up --build",
         "5. Mở trình duyệt tại:",
@@ -380,8 +380,8 @@ def build_presentation() -> Path:
     s5 = prs.slides.add_slide(blank_layout)
     add_header_and_footer(
         s5,
-        "4. Kết quả kiểm thử thực tế trên 3 trường hợp (Confidence = 0.25)",
-        "Trình bày trung thực Input, Kết quả kỳ vọng và Kết quả thực tế chạy trực tiếp từ mô hình",
+        "4. Kết quả kiểm thử thực tế (YOLO11m · 1280px · Confidence cố định = 0.30)",
+        "Đối chiếu trực tiếp kết quả thực tế ở cùng một ngưỡng 0.30 (không cần chỉnh tay)",
         5,
     )
 
@@ -390,19 +390,19 @@ def build_presentation() -> Path:
             "Case 1 · Nhóm nhỏ rõ nét",
             RESULTS_DIR / "case1_small_group_annotated.jpg",
             "Kỳ vọng: 4  |  Thực tế: 4 người",
-            "Độ tin cậy: 89.1% – 93.2% · Không nhầm balo",
+            "Độ tin cậy: 89.4% – 93.1% · Ổn định tuyệt đối",
         ),
         (
             "Case 2 · Quảng trường đông người",
             RESULTS_DIR / "case2_crowd_plaza_annotated.jpg",
             "Kỳ vọng: 13  |  Thực tế: 13 người",
-            "Độ tin cậy: 40.6% – 88.0% · Bắt đủ người ngồi & chồng nhau",
+            "Min conf tăng từ 40.6% (v8n) → 86.4% (YOLO11m)",
         ),
         (
-            "Case 3 · Sảnh trống (Edge case)",
-            RESULTS_DIR / "case3_empty_lobby_annotated.jpg",
-            "Kỳ vọng: 0  |  Thực tế: 0 người",
-            "0 dương tính giả trước ghế gỗ, cây cảnh, cửa kính",
+            "Case 4 · Đám đông lễ hội dày",
+            RESULTS_DIR / "case4_dense_crowd_annotated.jpg",
+            "v8n cũ: 14–15  →  YOLO11m: 23 người",
+            "Tự động bật Auto Tiling 2×2 · Case 3 sảnh trống: 0/0",
         ),
     ]
 
@@ -477,10 +477,10 @@ def build_presentation() -> Path:
         4.5,
         "Gợi ý của AI đã kiểm chứng & chỉnh sửa",
         [
-            "Gợi ý ban đầu: chạy pip install ultralytics mặc định trong Docker và vẽ khung bằng OpenCV.",
-            "Vấn đề phát hiện khi kiểm chứng: bản PyTorch mặc định trên Linux kéo theo CUDA (~2.5 GB) rất nặng dù chỉ chạy CPU.",
-            "Chỉnh sửa 1: cài trước PyTorch CPU wheel trong Dockerfile để giảm mạnh dung lượng image.",
-            "Chỉnh sửa 2: dùng Pillow + ImageOps.exif_transpose() để chống xoay ngang ảnh điện thoại và sắp xếp nhãn #1, #2... từ trái sang phải.",
+            "Gợi ý ban đầu: dùng YOLOv8n (640px) mặc định và pip install ultralytics trực tiếp trong Docker.",
+            "Kiểm chứng thực tế: YOLOv8n bỏ sót nhiều người trên đám đông dày (chỉ đếm 14–15 người ở Case 4) và phải liên tục chỉnh confidence.",
+            "Chỉnh sửa 1: nâng cấp lên YOLO11m + độ phân giải 1280px + IoU 0.60 + Auto Tiling 2×2 → đếm chuẩn & ổn định ở ngưỡng cố định 0.30.",
+            "Chỉnh sửa 2: cài PyTorch CPU wheel trong Dockerfile (giảm ~2 GB) và chuẩn hóa xoay EXIF bằng Pillow.",
         ],
         font_size=13.5,
     )
@@ -554,8 +554,13 @@ def build_presentation() -> Path:
     dp2.font.size = Pt(14)
     dp2.font.color.rgb = WHITE
 
-    prs.save(str(OUT_PATH))
-    return OUT_PATH
+    try:
+        prs.save(str(OUT_PATH))
+        return OUT_PATH
+    except PermissionError:
+        fallback = PROJECT_ROOT / "SE005_People_Counting_Presentation_v2.pptx"
+        prs.save(str(fallback))
+        return fallback
 
 
 if __name__ == "__main__":

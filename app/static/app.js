@@ -5,8 +5,10 @@ const previewImage = document.getElementById("previewImage");
 const fileBar = document.getElementById("fileBar");
 const fileName = document.getElementById("fileName");
 const clearBtn = document.getElementById("clearBtn");
+const modeSelect = document.getElementById("modeSelect");
 const confidenceRange = document.getElementById("confidenceRange");
 const confidenceValue = document.getElementById("confidenceValue");
+const confidenceSummary = document.getElementById("confidenceSummary");
 const countBtn = document.getElementById("countBtn");
 const spinner = document.getElementById("spinner");
 const btnText = countBtn.querySelector(".btn-text");
@@ -110,7 +112,9 @@ dropzone.addEventListener("drop", (event) => {
 });
 
 confidenceRange.addEventListener("input", () => {
-  confidenceValue.textContent = Number(confidenceRange.value).toFixed(2);
+  const formatted = Number(confidenceRange.value).toFixed(2);
+  confidenceValue.textContent = formatted;
+  confidenceSummary.textContent = formatted;
 });
 
 toggleBtns.forEach((btn) => {
@@ -132,6 +136,7 @@ countBtn.addEventListener("click", async () => {
   const formData = new FormData();
   formData.append("file", selectedFile);
   formData.append("confidence", confidenceRange.value);
+  formData.append("mode", modeSelect.value);
 
   try {
     const response = await fetch("/api/count", {
@@ -152,6 +157,7 @@ countBtn.addEventListener("click", async () => {
 
     metaChips.innerHTML = `
       <span class="chip">Model: ${data.model}</span>
+      <span class="chip">${data.tiling_used ? "Quét chia ô 2×2" : "Quét toàn ảnh 1280px"}</span>
       <span class="chip">Thời gian: ${data.inference_ms} ms</span>
       <span class="chip">Ngưỡng: ${data.confidence_threshold.toFixed(2)}</span>
       <span class="chip">Kích thước: ${data.image_size.width}×${data.image_size.height}</span>

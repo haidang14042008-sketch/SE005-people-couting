@@ -221,13 +221,54 @@ body {
   text-decoration: underline;
 }
 
-.control-row {
-  margin-top: 16px;
+.mode-row {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mode-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.mode-select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f8fafc;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.mode-select:focus {
+  outline: 2px solid var(--teal);
+  border-color: var(--teal);
+}
+
+.advanced-panel {
+  margin-top: 12px;
   margin-bottom: 16px;
-  padding: 12px 14px;
+  padding: 10px 14px;
   background: #f8fafc;
   border: 1px solid var(--border);
   border-radius: 10px;
+  font-size: 0.85rem;
+}
+
+.advanced-panel summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.control-row {
+  margin-top: 12px;
 }
 
 .slider-header {

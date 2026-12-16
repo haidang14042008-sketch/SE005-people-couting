@@ -13,7 +13,7 @@
         <span class="badge">SE005 Final Project</span>
         <h1>People Counting <span class="muted">· Đếm người trong ảnh</span></h1>
       </div>
-      <div class="model-pill" id="healthStatus">Model: YOLOv8n (COCO · person)</div>
+      <div class="model-pill" id="healthStatus">Model: YOLO11m · 1280px + Auto Tiling</div>
     </div>
   </header>
 
@@ -41,14 +41,26 @@
           <button type="button" class="btn-link" id="clearBtn">Đổi ảnh khác</button>
         </div>
 
-        <div class="control-row">
-          <div class="slider-header">
-            <label for="confidenceRange">Ngưỡng tin cậy (Confidence)</label>
-            <span class="slider-value" id="confidenceValue">0.25</span>
-          </div>
-          <input type="range" id="confidenceRange" min="0.10" max="0.85" step="0.05" value="0.25" />
-          <p class="control-hint">Giá trị thấp phát hiện nhiều người ở xa hơn; giá trị cao chỉ giữ dự đoán chắc chắn.</p>
+        <div class="mode-row">
+          <label for="modeSelect" class="mode-label">Chế độ nhận diện</label>
+          <select id="modeSelect" class="mode-select">
+            <option value="auto" selected>Tự động (Auto · Khuyên dùng)</option>
+            <option value="standard">Tiêu chuẩn (Nhanh · 1280px)</option>
+            <option value="crowd">Đám đông dày (Luôn quét chia ô 2×2)</option>
+          </select>
         </div>
+
+        <details class="advanced-panel">
+          <summary>Tùy chỉnh nâng cao · Ngưỡng tin cậy: <strong id="confidenceSummary">0.30</strong></summary>
+          <div class="control-row">
+            <div class="slider-header">
+              <label for="confidenceRange">Ngưỡng tin cậy (Confidence)</label>
+              <span class="slider-value" id="confidenceValue">0.30</span>
+            </div>
+            <input type="range" id="confidenceRange" min="0.10" max="0.85" step="0.05" value="0.30" />
+            <p class="control-hint">Mặc định 0.30 đã tối ưu cho YOLO11m trên cả ảnh ít người và đám đông — thường không cần chỉnh lại.</p>
+          </div>
+        </details>
 
         <button type="button" id="countBtn" class="btn-primary" disabled>
           <span class="btn-text">Đếm người (Count People)</span>
@@ -116,7 +128,7 @@
       <div class="flow-arrow">→</div>
       <div class="flow-step">
         <span class="step-num">AI Model</span>
-        <span>Pretrained YOLOv8n · lọc lớp <code>person</code></span>
+        <span>Pretrained YOLO11m (1280px + Auto Tiling) · lọc <code>person</code></span>
       </div>
       <div class="flow-arrow">→</div>
       <div class="flow-step">

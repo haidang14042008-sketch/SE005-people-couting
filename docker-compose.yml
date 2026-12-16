@@ -5,5 +5,5 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - MODEL_PATH=/app/models/yolov8n.pt
+      - MODEL_PATH=/app/models/yolo11m.pt
     restart: unless-stopped

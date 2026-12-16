@@ -63,21 +63,22 @@ flowchart LR
 ```
 
 ### Giải thích phần AI Model (đúng phạm vi môn SE005)
-- **Mô hình sử dụng:** **YOLOv8n** (`yolov8n.pt`, ~6.2 MB) từ thư viện `ultralytics`, là mô hình nhận diện đối tượng đã huấn luyện sẵn (*pretrained*) trên bộ dữ liệu COCO (80 lớp đối tượng).
-- **Cách ứng dụng dùng mô hình:** Gọi `model.predict(source=image, classes=[0], conf=confidence)` để chỉ giữ lại lớp `0` (`person`), loại bỏ hoàn toàn các đối tượng khác như balo, ghế, cây cối hay xe cộ. Số lượng bounding box trả về chính là số người đếm được.
-- **Lý do chọn:** Chạy hoàn toàn cục bộ trên CPU (không phụ thuộc API key bên ngoài hay kết nối mạng khi demo), tốc độ nhanh (~170 ms/ảnh sau khi nạp model), dễ giải thích và dễ đóng gói vào Docker.
+- **Mô hình sử dụng:** **YOLO11m** (`yolo11m.pt`, ~38.8 MB) từ thư viện `ultralytics`, huấn luyện sẵn (*pretrained*) trên bộ dữ liệu COCO (80 lớp đối tượng).
+- **Cách ứng dụng dùng mô hình:** Gọi `model.predict(source=image, classes=[0], conf=0.30, iou=0.60, imgsz=1280)` để chỉ giữ lại lớp `0` (`person`). Với ảnh đám đông dày (`≥ 15` người hoặc người nhỏ ở xa), hệ thống tự động kích hoạt chế độ **quét chia ô 2×2 chồng lấp (Adaptive Tiling)** và gộp khung bằng NMS chống đếm trùng.
+- **Lý do nâng cấp từ YOLOv8n lên YOLO11m:** Bản thử nghiệm đầu dùng `yolov8n.pt` ở `640px` cho sai số lớn trên đám đông và buộc người dùng liên tục chỉnh ngưỡng tin cậy. Nâng lên `yolo11m.pt` ở `1280px` + `iou=0.60` + `Auto Tiling` giúp ổn định kết quả ở một ngưỡng mặc định duy nhất `0.30` và chạy hoàn toàn offline trên CPU.
 
 ---
 
-## 4. Kết quả kiểm thử thực tế (3 Test Cases)
+## 4. Kết quả kiểm thử thực tế (4 Test Cases — Confidence cố định = 0.30)
 
-Ứng dụng được kiểm thử bằng script thực tế (`scripts/run_test_cases.py`) chạy trên mô hình **YOLOv8n** với ngưỡng mặc định `confidence = 0.25` (trên CPU) cùng bộ kiểm thử tự động `pytest` (`tests/test_api.py`).
+Ứng dụng được kiểm thử bằng script thực tế (`scripts/run_test_cases.py`) chạy trên **YOLO11m (`imgsz=1280`, `iou=0.60`, chế độ `auto`)** cùng bộ kiểm thử tự động `pytest` (`tests/test_api.py`).
 
-| Case | Tệp ảnh đầu vào | Mô tả tình huống | Kết quả kỳ vọng | Kết quả thực tế | Độ tin cậy (min – max) | Thời gian chạy | Nhận xét |
+| Case | Tệp ảnh đầu vào | Mô tả tình huống | Kỳ vọng | YOLOv8n cũ (640px) | YOLO11m mới (1280px) | Độ tin cậy (min – max) | Nhận xét |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **1** | `test_images/case1_small_group.jpg` *(1344×756)* | 4 sinh viên đứng rõ nét, tách biệt ngoài sân trường | **4** | **4** | 89.1% – 93.2% | 576.6 ms *(lần đầu nạp graph)* | Chính xác 4/4 người, độ tin cậy rất cao, không bị nhầm balo. |
-| **2** | `test_images/case2_crowd_plaza.jpg` *(1344×756)* | Quảng trường 13 người ở nhiều khoảng cách (có người ngồi bậc thang và 2 người đi chồng nhau) | **13** | **13** | 40.6% – 88.0% | 171.8 ms | Chính xác 13/13 người; 2 người ngồi xa (`#8: 55%`, `#9: 41%`) và người bị che khuất (`#11: 59%`) vẫn được phát hiện tốt ở ngưỡng 0.25. |
-| **3** | `test_images/case3_empty_lobby.jpg` *(1344×756)* | Sảnh tòa nhà trống hoàn toàn với ghế gỗ, chậu cây, cửa kính | **0** | **0** | — | 163.8 ms | Chính xác 0/0, không phát sinh dương tính giả (*false positive*). |
+| **1** | `test_images/case1_small_group.jpg` | 4 sinh viên đứng rõ nét, tách biệt ngoài sân trường | **4** | 4 | **4** | 89.4% – 93.1% | Chính xác 4/4 người, không bị nhầm balo. |
+| **2** | `test_images/case2_crowd_plaza.jpg` | Quảng trường 13 người (người ngồi xa + 2 người chồng nhau) | **13** | 13 *(min 40.6%)* | **13** | **86.4% – 92.1%** | Toàn bộ 13 người đều đạt >86% tin cậy — không cần chỉnh ngưỡng tay. |
+| **3** | `test_images/case3_empty_lobby.jpg` | Sảnh tòa nhà trống hoàn toàn (ghế gỗ, cây cảnh, cửa kính) | **0** | 0 | **0** | — | Chính xác 0/0, không phát sinh dương tính giả (*false positive*). |
+| **4** | `test_images/case4_dense_crowd.jpg` | Đám đông lễ hội ngoài trời rất dày, che khuất nhiều lớp | **~25–30+** | 14–15 | **23** *(Auto Tiling)* | 35.0% – 92.9% | Tăng +64% số người phát hiện được so với YOLOv8n; chỉ bỏ sót vài người bị che gần hết ở rất xa. |
 
 ### Kiểm thử tự động API (`pytest -v`)
 - Kiểm tra `GET /health` trả về `200 OK` và tên model.
@@ -95,10 +96,10 @@ flowchart LR
 - **Đóng gói ứng dụng AI chạy offline bằng Docker:** Tìm hiểu cách viết `Dockerfile` tối ưu layer cache (copy `requirements.txt` trước khi copy mã nguồn `app/`), cấu hình biến môi trường `MODEL_PATH`, và tải sẵn trọng số `yolov8n.pt` ngay trong bước `docker build`. Nhờ đó, khi chạy `docker compose up`, ứng dụng khởi động ngay mà không phải tải lại model từ Internet.
 
 ### 5.2. Một gợi ý của AI đã kiểm chứng và chỉnh sửa
-- **Gợi ý ban đầu của AI:** Cài trực tiếp `pip install ultralytics` trong `Dockerfile` và dùng `cv2.rectangle` / `cv2.putText` của OpenCV để vẽ khung lên ảnh.
-- **Kiểm chứng và chỉnh sửa thực tế:**
-  1. Trong Linux container mặc định, `pip install ultralytics` kéo theo bản PyTorch kèm thư viện CUDA rất nặng (~2.5 GB) dù ứng dụng chỉ chạy suy luận CPU. Nhóm đã chỉnh `Dockerfile` để cài trước **PyTorch CPU wheel** (`--index-url https://download.pytorch.org/whl/cpu`), giúp giảm đáng kể dung lượng Docker image và thời gian build.
-  2. Thay vì vẽ khung trực tiếp bằng OpenCV, nhóm dùng **Pillow (`ImageDraw`)** kết hợp `ImageOps.exif_transpose()` để tự động sửa lỗi ảnh chụp điện thoại bị xoay ngang theo metadata EXIF, đồng thời sắp xếp các khung từ trái sang phải (`#1, #2, ...`) để dễ kiểm tra trực quan khi trình bày.
+- **Gợi ý ban đầu của AI:** Dùng mô hình nhỏ `yolov8n.pt` ở độ phân giải mặc định `640px` và cài `ultralytics` trực tiếp trong Docker.
+- **Kiểm chứng thực tế & chỉnh sửa:**
+  1. Khi chạy thử trên ảnh đám đông thực tế (`case4_dense_crowd.jpg`), `yolov8n.pt` (`640px`) chỉ đếm được `14–15` người và buộc phải chỉnh liên tục ngưỡng `confidence`. Nhóm đã nâng cấp lên **`yolo11m.pt`**, tăng độ phân giải suy luận lên **`imgsz=1280`**, tinh chỉnh `iou=0.60` (tránh gộp nhầm 2 người đi sát nhau) và bổ sung **quét chia ô 2×2 chồng lấp (Auto Tiling)** → độ tin cậy tối thiểu ở Case 2 tăng từ `40.6%` lên `86.4%`, Case 4 tăng từ `14` lên `23` người ở cùng 1 ngưỡng cố định `0.30`.
+  2. Trong `Dockerfile`, thay vì để `pip` tự tải PyTorch kèm CUDA nặng ~2.5 GB, nhóm cài trước **PyTorch CPU wheel** và tải sẵn trọng số `yolo11m.pt` lúc build để chạy offline gọn nhẹ.
 
 ---
 

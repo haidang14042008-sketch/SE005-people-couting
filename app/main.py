@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
-from app.detector import PeopleCounter
+from app.detector import DEFAULT_CONFIDENCE, VALID_MODES, PeopleCounter
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -29,8 +29,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="SE005 People Counting App",
-    description="Upload a crowd photo and count the number of people detected using pretrained YOLOv8n.",
-    version="1.0.0",
+    description="Upload a crowd photo and count the number of people detected using pretrained YOLO11m.",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -50,12 +50,19 @@ async def health() -> dict[str, str]:
 @app.post("/api/count")
 async def count_people_endpoint(
     file: UploadFile = File(...),
-    confidence: float = Form(0.25),
+    confidence: float = Form(DEFAULT_CONFIDENCE),
+    mode: str = Form("auto"),
 ) -> dict:
     if not (0.05 <= confidence <= 0.95):
         raise HTTPException(
             status_code=400,
             detail="Confidence threshold must be between 0.05 and 0.95.",
+        )
+
+    if mode not in VALID_MODES:
+        raise HTTPException(
+            status_code=400,
+            detail="Mode must be one of: auto, standard, crowd.",
         )
 
     filename = (file.filename or "").lower()
@@ -85,11 +92,13 @@ async def count_people_endpoint(
             detail="Could not decode image. Please upload a valid photo.",
         ) from exc
 
-    result = counter.count_people(image=image, confidence=confidence)
+    result = counter.count_people(image=image, confidence=confidence, mode=mode)
     return {
         "count": result.count,
         "model": result.model_name,
         "confidence_threshold": result.confidence_threshold,
+        "mode": result.mode_requested,
+        "tiling_used": result.tiling_used,
         "inference_ms": result.inference_ms,
         "image_size": {"width": result.image_width, "height": result.image_height},
         "detections": [det.to_dict() for det in result.detections],

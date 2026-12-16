@@ -1,6 +1,6 @@
 # SE005 Final Project — People Counting Web App
 
-Ứng dụng web AI tối giản (*One screen. One action. One result.*) cho đồ án cuối kỳ môn **SE005 — Giới thiệu ngành Kỹ thuật phần mềm**: tải lên một ảnh chụp nhóm người hoặc đám đông, chạy mô hình nhận diện đối tượng đã huấn luyện sẵn (**YOLOv8n**), và hiển thị tổng số người phát hiện được cùng ảnh có khung đánh số.
+Ứng dụng web AI tối giản (*One screen. One action. One result.*) cho đồ án cuối kỳ môn **SE005 — Giới thiệu ngành Kỹ thuật phần mềm**: tải lên một ảnh chụp nhóm người hoặc đám đông, chạy mô hình nhận diện đối tượng đã huấn luyện sẵn (**YOLO11m** ở độ phân giải `1280px` + tự động quét chia ô `2×2` cho đám đông dày), và hiển thị tổng số người phát hiện được cùng ảnh có khung đánh số.
 
 ---
 
@@ -8,16 +8,16 @@
 
 ```mermaid
 flowchart LR
-    U[Người dùng] -->|Tải 1 ảnh + chọn ngưỡng confidence| FE[Giao diện Web<br/>HTML / CSS / JS]
+    U[Người dùng] -->|Tải 1 ảnh + chọn chế độ Auto/Crowd| FE[Giao diện Web<br/>HTML / CSS / JS]
     FE -->|POST /api/count| API[FastAPI Backend]
-    API -->|Chuẩn hóa ảnh EXIF| AI[Pretrained YOLOv8n<br/>lọc class 'person']
-    AI -->|Số người + Bounding Boxes + Ảnh vẽ khung| API
+    API -->|Chuẩn hóa ảnh EXIF| AI[Pretrained YOLO11m<br/>1280px + Auto Tiling 2x2<br/>lọc class 'person']
+    AI -->|NMS + Số người + Ảnh vẽ khung| API
     API -->|JSON response| FE
     FE -->|Hiển thị số lượng & ảnh kết quả| U
 ```
 
-- **Input:** 1 tệp ảnh (`JPG`, `PNG`, `WEBP`, `BMP`, tối đa 15 MB) + ngưỡng tin cậy `confidence` (mặc định `0.25`).
-- **AI Model:** `yolov8n.pt` (Ultralytics YOLOv8 nano, huấn luyện sẵn trên tập dữ liệu COCO), lọc riêng lớp `0` (`person`). Chạy hoàn toàn offline trên CPU, không cần API key.
+- **Input:** 1 tệp ảnh (`JPG`, `PNG`, `WEBP`, `BMP`, tối đa 15 MB) + chế độ nhận diện (`auto` / `standard` / `crowd`) và ngưỡng tin cậy mặc định `0.30`.
+- **AI Model:** `yolo11m.pt` (Ultralytics YOLO11 medium, huấn luyện sẵn trên tập dữ liệu COCO), suy luận ở độ phân giải cao `imgsz=1280`, `iou=0.60`, tự động kích hoạt quét chia ô `2×2` chồng lấp cho đám đông dày, lọc riêng lớp `0` (`person`). Chạy hoàn toàn offline trên CPU, không cần API key.
 - **Output:** Tổng số người đếm được, ảnh đã vẽ khung đánh số `#1, #2, ...` kèm độ tin cậy `%`, và bảng chi tiết tọa độ.
 
 ---
@@ -87,13 +87,14 @@ Mở trình duyệt tại: **http://localhost:8000**
 
 ---
 
-## 5. Kết quả kiểm thử trên 3 trường hợp thực tế (Confidence = 0.25)
+## 5. Kết quả kiểm thử thực tế (YOLO11m · 1280px · Confidence cố định = 0.30)
 
-| Test Case | Ảnh đầu vào | Mô tả tình huống | Kết quả kỳ vọng | Kết quả thực tế | Độ tin cậy (min – max) | Thời gian chạy (CPU) |
+| Test Case | Ảnh đầu vào | Mô tả tình huống | Kết quả kỳ vọng | YOLOv8n cũ (640px) | YOLO11m mới (1280px + Auto Tiling) | Độ tin cậy (min – max) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **Case 1** | `test_images/case1_small_group.jpg` | Nhóm 4 sinh viên đứng rõ nét ngoài sân trường | 4 | **4** | 89.1% – 93.2% | 576.6 ms *(lần đầu)* |
-| **Case 2** | `test_images/case2_crowd_plaza.jpg` | Quảng trường 13 người (đứng xa, ngồi bậc thang, 2 người chồng nhau) | 13 | **13** | 40.6% – 88.0% | 171.8 ms |
-| **Case 3** | `test_images/case3_empty_lobby.jpg` | Sảnh tòa nhà trống hoàn toàn (ghế gỗ, cây cảnh, cửa kính) | 0 | **0** | — | 163.8 ms |
+| **Case 1** | `test_images/case1_small_group.jpg` | Nhóm 4 sinh viên đứng rõ nét ngoài sân trường | 4 | 4 | **4** | 89.4% – 93.1% |
+| **Case 2** | `test_images/case2_crowd_plaza.jpg` | Quảng trường 13 người (đứng xa, ngồi bậc thang, 2 người chồng nhau) | 13 | 13 *(min 40.6%)* | **13** | **86.4% – 92.1%** |
+| **Case 3** | `test_images/case3_empty_lobby.jpg` | Sảnh tòa nhà trống hoàn toàn (ghế gỗ, cây cảnh, cửa kính) | 0 | 0 | **0** | — |
+| **Case 4** | `test_images/case4_dense_crowd.jpg` | Đám đông lễ hội ngoài trời rất dày, nhiều người bị che khuất | ~25–30+ | 14–15 | **23** *(Auto Tiling 2×2)* | 35.0% – 92.9% |
 
 Chạy lại bộ kiểm thử tự động:
 

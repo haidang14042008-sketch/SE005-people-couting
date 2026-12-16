@@ -23,7 +23,7 @@ def main() -> None:
     summary = []
     for img_path in sorted(TEST_IMAGES_DIR.glob("case*.*")):
         with Image.open(img_path) as img:
-            result = counter.count_people(img, confidence=0.25)
+            result = counter.count_people(img, confidence=0.30, mode="auto")
 
         header, encoded = result.annotated_image_data_url.split(",", 1)
         out_path = RESULTS_DIR / f"{img_path.stem}_annotated.jpg"
@@ -33,6 +33,8 @@ def main() -> None:
         entry = {
             "file": img_path.name,
             "image_size": f"{result.image_width}x{result.image_height}",
+            "model": result.model_name,
+            "tiling_used": result.tiling_used,
             "actual_count": result.count,
             "inference_ms": result.inference_ms,
             "confidence_threshold": result.confidence_threshold,
