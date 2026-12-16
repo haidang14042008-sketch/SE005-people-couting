@@ -25,7 +25,8 @@ TILE_IMGSZ = 960
 YOLO_IOU_THRESHOLD = 0.60
 NMS_IOU_THRESHOLD = 0.55
 TILE_OVERLAP = 0.25
-FACE_SCORE_THRESHOLD = 0.75
+FACE_SCORE_NORMAL = 0.68
+FACE_SCORE_CROWD = 0.58
 FACE_MAX_SIDE = 1600
 VALID_MODES = {"auto", "standard", "crowd"}
 
@@ -159,7 +160,7 @@ class PeopleCounter:
                     self.face_model_path,
                     "",
                     (320, 320),
-                    score_threshold=FACE_SCORE_THRESHOLD,
+                    score_threshold=FACE_SCORE_CROWD,
                     nms_threshold=0.35,
                     top_k=500,
                 )
@@ -206,15 +207,39 @@ class PeopleCounter:
                 )
         return raw_boxes
 
-    def _detect_faces(self, image: Image.Image) -> list[_RawBox]:
+    @staticmethod
+    def _dedup_faces(faces: list[_RawBox]) -> list[_RawBox]:
+        if len(faces) <= 1:
+            return faces
+        ordered = sorted(faces, key=lambda b: b.confidence, reverse=True)
+        kept: list[_RawBox] = []
+        for cand in ordered:
+            dup = False
+            for existing in kept:
+                iou, containment, _ = _box_iou_and_containment(existing, cand)
+                if iou >= 0.35 or containment >= 0.70:
+                    dup = True
+                    break
+            if not dup:
+                kept.append(cand)
+        return kept
+
+    def _detect_faces(self, image: Image.Image, dense_crowd: bool = False) -> list[_RawBox]:
         detector = self._get_face_detector()
         if detector is None:
             return []
+
+        score_th = FACE_SCORE_CROWD if dense_crowd else FACE_SCORE_NORMAL
+        min_face_px = 10.0 if dense_crowd else 14.0
+        detector.setScoreThreshold(score_th)
 
         rgb = np.array(image)
         bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
         orig_h, orig_w = bgr.shape[:2]
 
+        face_boxes: list[_RawBox] = []
+
+        # Pass A: Full-frame face detection
         scale = 1.0
         max_side = max(orig_w, orig_h)
         if max_side > FACE_MAX_SIDE:
@@ -228,27 +253,68 @@ class PeopleCounter:
 
         detector.setInputSize((new_w, new_h))
         _, faces = detector.detect(resized)
-        if faces is None or len(faces) == 0:
-            return []
-
-        inv = 1.0 / scale
-        face_boxes: list[_RawBox] = []
-        for row in faces:
-            x, y, w, h = float(row[0]) * inv, float(row[1]) * inv, float(row[2]) * inv, float(row[3]) * inv
-            score = float(row[-1])
-            if score < FACE_SCORE_THRESHOLD or w < 14 or h < 14:
-                continue
-            face_boxes.append(
-                _RawBox(
-                    x1=max(0.0, x),
-                    y1=max(0.0, y),
-                    x2=min(float(orig_w), x + w),
-                    y2=min(float(orig_h), y + h),
-                    confidence=score,
-                    source="face",
+        if faces is not None and len(faces) > 0:
+            inv = 1.0 / scale
+            for row in faces:
+                x, y = float(row[0]) * inv, float(row[1]) * inv
+                w, h = float(row[2]) * inv, float(row[3]) * inv
+                score = float(row[-1])
+                if score < score_th or w < min_face_px or h < min_face_px:
+                    continue
+                face_boxes.append(
+                    _RawBox(
+                        x1=max(0.0, x),
+                        y1=max(0.0, y),
+                        x2=min(float(orig_w), x + w),
+                        y2=min(float(orig_h), y + h),
+                        confidence=score,
+                        source="face",
+                    )
                 )
-            )
-        return face_boxes
+
+        # Pass B: Upscaled 2x2 overlapping tiled face detection for dense crowds
+        # (recovers small back-row, masked, and half-occluded faces)
+        if dense_crowd and orig_w >= 400 and orig_h >= 300:
+            tile_w = int(round(orig_w * (0.5 + TILE_OVERLAP / 2.0)))
+            tile_h = int(round(orig_h * (0.5 + TILE_OVERLAP / 2.0)))
+            xs = [0, max(0, orig_w - tile_w)]
+            ys = [0, max(0, orig_h - tile_h)]
+
+            for y0 in ys:
+                y1 = min(orig_h, y0 + tile_h)
+                for x0 in xs:
+                    x1 = min(orig_w, x0 + tile_w)
+                    crop = bgr[y0:y1, x0:x1]
+                    ch, cw = crop.shape[:2]
+                    up_scale = 2.0 if max(cw, ch) < 900 else 1.5
+                    up_w = min(FACE_MAX_SIDE, int(round(cw * up_scale)))
+                    up_h = min(FACE_MAX_SIDE, int(round(ch * up_scale)))
+                    eff_sx = up_w / float(cw)
+                    eff_sy = up_h / float(ch)
+                    up_crop = cv2.resize(crop, (up_w, up_h), interpolation=cv2.INTER_CUBIC)
+                    detector.setInputSize((up_w, up_h))
+                    _, tfaces = detector.detect(up_crop)
+                    if tfaces is not None and len(tfaces) > 0:
+                        for row in tfaces:
+                            x = x0 + float(row[0]) / eff_sx
+                            y = y0 + float(row[1]) / eff_sy
+                            w = float(row[2]) / eff_sx
+                            h = float(row[3]) / eff_sy
+                            score = float(row[-1])
+                            if score < score_th or w < min_face_px or h < min_face_px:
+                                continue
+                            face_boxes.append(
+                                _RawBox(
+                                    x1=max(0.0, x),
+                                    y1=max(0.0, y),
+                                    x2=min(float(orig_w), x + w),
+                                    y2=min(float(orig_h), y + h),
+                                    confidence=score,
+                                    source="face",
+                                )
+                            )
+
+        return self._dedup_faces(face_boxes)
 
     @staticmethod
     def _needs_highres_pass(boxes_640: list[_RawBox], img_height: int, mode: str) -> bool:
@@ -538,11 +604,11 @@ class PeopleCounter:
         else:
             body_boxes = global_merged
 
-        # Pass 4: YuNet Face-Body 1-to-1 Fusion (catches occluded/head-only people)
-        face_boxes = self._detect_faces(normalized)
+        # Pass 4: YuNet Face-Body 1-to-1 Fusion (uses upscaled 2x2 tiles on dense crowds)
+        face_boxes = self._detect_faces(normalized, dense_crowd=tiling_used)
         final_boxes = self._fuse_unmatched_faces(body_boxes, face_boxes, width, height)
         if len(final_boxes) > len(body_boxes):
-            strategy += " + Face Fusion"
+            strategy += " + Tiled Face Fusion" if tiling_used else " + Face Fusion"
 
         elapsed_ms = (time.perf_counter() - start) * 1000.0
 
