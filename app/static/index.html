@@ -13,7 +13,7 @@
         <span class="badge">SE005 Final Project</span>
         <h1>People Counting <span class="muted">· Đếm người trong ảnh</span></h1>
       </div>
-      <div class="model-pill" id="healthStatus">Model: YOLO11m · 1280px + Auto Tiling</div>
+      <div class="model-pill" id="healthStatus">Model: YOLO11m Đa tỉ lệ + YuNet Face Fusion</div>
     </div>
   </header>
 
@@ -44,9 +44,9 @@
         <div class="mode-row">
           <label for="modeSelect" class="mode-label">Chế độ nhận diện</label>
           <select id="modeSelect" class="mode-select">
-            <option value="auto" selected>Tự động (Auto · Khuyên dùng)</option>
-            <option value="standard">Tiêu chuẩn (Nhanh · 1280px)</option>
-            <option value="crowd">Đám đông dày (Luôn quét chia ô 2×2)</option>
+            <option value="auto" selected>Tự động (Auto · Cận cảnh 640px / Đám đông 1280px + Face)</option>
+            <option value="standard">Tiêu chuẩn (Nhanh · Đa tỉ lệ + Face Fusion)</option>
+            <option value="crowd">Đám đông dày (Luôn quét chia ô 2×2 + Face Fusion)</option>
           </select>
         </div>
 
@@ -128,7 +128,7 @@
       <div class="flow-arrow">→</div>
       <div class="flow-step">
         <span class="step-num">AI Model</span>
-        <span>Pretrained YOLO11m (1280px + Auto Tiling) · lọc <code>person</code></span>
+        <span>Pretrained YOLO11m (Đa tỉ lệ 640/1280px + Chia ô) + YuNet Face Fusion</span>
       </div>
       <div class="flow-arrow">→</div>
       <div class="flow-step">

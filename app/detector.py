@@ -1,9 +1,10 @@
-"""AI inference module for people counting using pretrained YOLO11m + adaptive tiling."""
+"""AI inference module for people counting: Adaptive Multi-Scale YOLO11m + YuNet Face Fusion."""
 
 from __future__ import annotations
 
 import base64
 import io
+import math
 import os
 import statistics
 import time
@@ -11,23 +12,34 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import cv2
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from ultralytics import YOLO
 
 PERSON_CLASS_ID = 0  # COCO dataset class index for "person"
 DEFAULT_CONFIDENCE = 0.30
-GLOBAL_IMGSZ = 1280
+NATIVE_IMGSZ = 640   # Native YOLO11 scale — optimal for close-up portraits/selfies
+HIGHRES_IMGSZ = 1280 # High-res scale — optimal for distant/medium crowds
 TILE_IMGSZ = 960
 YOLO_IOU_THRESHOLD = 0.60
-NMS_IOU_THRESHOLD = 0.58
+NMS_IOU_THRESHOLD = 0.55
 TILE_OVERLAP = 0.25
+FACE_SCORE_THRESHOLD = 0.75
+FACE_MAX_SIDE = 1280
 VALID_MODES = {"auto", "standard", "crowd"}
 
 _MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
 _PREFERRED_LOCAL = _MODELS_DIR / "yolo11m.pt"
+_DEFAULT_YUNET = _MODELS_DIR / "face_detection_yunet_2023mar.onnx"
+
 DEFAULT_MODEL_NAME = os.getenv(
     "MODEL_PATH",
     str(_PREFERRED_LOCAL) if _PREFERRED_LOCAL.exists() else "yolo11m.pt",
+)
+DEFAULT_FACE_MODEL_PATH = os.getenv(
+    "FACE_MODEL_PATH",
+    str(_DEFAULT_YUNET),
 )
 
 
@@ -38,7 +50,7 @@ class _RawBox:
     x2: float
     y2: float
     confidence: float
-    from_global: bool
+    source: str  # "global_640", "global_1280", "tile", "face"
     touches_seam: bool = False
 
     @property
@@ -53,17 +65,26 @@ class _RawBox:
     def area(self) -> float:
         return self.width * self.height
 
+    @property
+    def cx(self) -> float:
+        return (self.x1 + self.x2) / 2.0
+
+    @property
+    def cy(self) -> float:
+        return (self.y1 + self.y2) / 2.0
+
 
 @dataclass
 class Detection:
     index: int
     confidence: float
     bbox: list[int]  # [x1, y1, x2, y2]
+    source: str = "body"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.index,
-            "label": "person",
+            "label": "person" if self.source != "face" else "person (face)",
             "confidence": round(self.confidence, 4),
             "bbox": self.bbox,
         }
@@ -81,6 +102,7 @@ class CountResult:
     confidence_threshold: float
     mode_requested: str
     tiling_used: bool
+    strategy_used: str
 
 
 def _box_iou_and_containment(a: _RawBox, b: _RawBox) -> tuple[float, float, float]:
@@ -106,11 +128,18 @@ def _box_iou_and_containment(a: _RawBox, b: _RawBox) -> tuple[float, float, floa
 
 
 class PeopleCounter:
-    """High-accuracy people counter using YOLO11m, high-res inference, and adaptive tiling."""
+    """Adaptive multi-scale YOLO11m people counter with YuNet face-body fusion."""
 
-    def __init__(self, model_path: str = DEFAULT_MODEL_NAME) -> None:
+    def __init__(
+        self,
+        model_path: str = DEFAULT_MODEL_NAME,
+        face_model_path: str = DEFAULT_FACE_MODEL_PATH,
+    ) -> None:
         self.model_path = model_path
+        self.face_model_path = face_model_path
         self._model: YOLO | None = None
+        self._face_detector: Any | None = None
+        self._face_detector_loaded = False
 
     @property
     def model(self) -> YOLO:
@@ -118,16 +147,35 @@ class PeopleCounter:
             self._model = YOLO(self.model_path)
         return self._model
 
+    def _get_face_detector(self) -> Any | None:
+        if not self._face_detector_loaded:
+            self._face_detector_loaded = True
+            if (
+                hasattr(cv2, "FaceDetectorYN")
+                and self.face_model_path
+                and Path(self.face_model_path).exists()
+            ):
+                self._face_detector = cv2.FaceDetectorYN.create(
+                    self.face_model_path,
+                    "",
+                    (320, 320),
+                    score_threshold=FACE_SCORE_THRESHOLD,
+                    nms_threshold=0.35,
+                    top_k=500,
+                )
+        return self._face_detector
+
     def warmup(self) -> None:
         """Load model weights eagerly at startup."""
         _ = self.model
+        _ = self._get_face_detector()
 
     def _predict_boxes(
         self,
         image: Image.Image,
         confidence: float,
         imgsz: int,
-        from_global: bool,
+        source: str,
         offset_x: int = 0,
         offset_y: int = 0,
         max_det: int = 500,
@@ -153,10 +201,67 @@ class PeopleCounter:
                         x2=x2 + offset_x,
                         y2=y2 + offset_y,
                         confidence=float(conf),
-                        from_global=from_global,
+                        source=source,
                     )
                 )
         return raw_boxes
+
+    def _detect_faces(self, image: Image.Image) -> list[_RawBox]:
+        detector = self._get_face_detector()
+        if detector is None:
+            return []
+
+        rgb = np.array(image)
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        orig_h, orig_w = bgr.shape[:2]
+
+        scale = 1.0
+        max_side = max(orig_w, orig_h)
+        if max_side > FACE_MAX_SIDE:
+            scale = FACE_MAX_SIDE / float(max_side)
+            new_w = max(1, int(round(orig_w * scale)))
+            new_h = max(1, int(round(orig_h * scale)))
+            resized = cv2.resize(bgr, (new_w, new_h), interpolation=cv2.INTER_AREA)
+        else:
+            resized = bgr
+            new_w, new_h = orig_w, orig_h
+
+        detector.setInputSize((new_w, new_h))
+        _, faces = detector.detect(resized)
+        if faces is None or len(faces) == 0:
+            return []
+
+        inv = 1.0 / scale
+        face_boxes: list[_RawBox] = []
+        for row in faces:
+            x, y, w, h = float(row[0]) * inv, float(row[1]) * inv, float(row[2]) * inv, float(row[3]) * inv
+            score = float(row[-1])
+            if score < FACE_SCORE_THRESHOLD or w < 14 or h < 14:
+                continue
+            face_boxes.append(
+                _RawBox(
+                    x1=max(0.0, x),
+                    y1=max(0.0, y),
+                    x2=min(float(orig_w), x + w),
+                    y2=min(float(orig_h), y + h),
+                    confidence=score,
+                    source="face",
+                )
+            )
+        return face_boxes
+
+    @staticmethod
+    def _needs_highres_pass(boxes_640: list[_RawBox], img_height: int, mode: str) -> bool:
+        if mode == "crowd":
+            return True
+        if len(boxes_640) == 0:
+            # Double-check at 1280px in case distant tiny people were invisible at 640px
+            return True
+        if len(boxes_640) >= 6:
+            return True
+        # If every person is already huge (close-up portrait/selfie), 640px is optimal
+        smallest_h = min(b.height for b in boxes_640)
+        return smallest_h < img_height * 0.35
 
     @staticmethod
     def _should_use_tiling(global_boxes: list[_RawBox], img_height: int, mode: str) -> bool:
@@ -164,7 +269,6 @@ class PeopleCounter:
             return True
         if mode == "standard":
             return False
-        # Auto mode: trigger tiling for dense crowds or very wide-angle shots with tiny people
         if len(global_boxes) >= 15:
             return True
         if len(global_boxes) >= 5:
@@ -173,11 +277,7 @@ class PeopleCounter:
                 return True
         return False
 
-    def _run_tiled_pass(
-        self,
-        image: Image.Image,
-        confidence: float,
-    ) -> list[_RawBox]:
+    def _run_tiled_pass(self, image: Image.Image, confidence: float) -> list[_RawBox]:
         width, height = image.size
         if width < 400 or height < 300:
             return []
@@ -199,7 +299,7 @@ class PeopleCounter:
                     crop,
                     confidence=confidence,
                     imgsz=TILE_IMGSZ,
-                    from_global=False,
+                    source="tile",
                     offset_x=x0,
                     offset_y=y0,
                     max_det=300,
@@ -209,35 +309,37 @@ class PeopleCounter:
                     touches_internal_right = col_idx == 0 and (x1 - box.x2) <= margin
                     touches_internal_top = row_idx == 1 and (box.y1 - y0) <= margin
                     touches_internal_bottom = row_idx == 0 and (y1 - box.y2) <= margin
-                    touches_seam = (
+                    box.touches_seam = (
                         touches_internal_left
                         or touches_internal_right
                         or touches_internal_top
                         or touches_internal_bottom
                     )
-                    box.touches_seam = touches_seam
-
-                    # Drop tiny sliver artifacts along internal tile borders
                     if (touches_internal_left or touches_internal_right) and box.width < 22:
                         continue
                     if (touches_internal_top or touches_internal_bottom) and box.height < 32:
                         continue
                     tile_boxes.append(box)
-
         return tile_boxes
 
     @staticmethod
-    def _merge_boxes(candidates: list[_RawBox]) -> list[_RawBox]:
+    def _merge_body_boxes(candidates: list[_RawBox], img_height: int) -> list[_RawBox]:
         if not candidates:
             return []
 
-        # Sort by confidence, giving full-frame boxes priority over tile-seam fragments
-        ordered = sorted(
-            candidates,
-            key=lambda b: b.confidence + (0.05 if b.from_global else (-0.05 if b.touches_seam else 0.0)),
-            reverse=True,
-        )
+        def priority(b: _RawBox) -> float:
+            # Prefer native 640px for large close-up bodies, 1280px for medium/small bodies,
+            # and penalize tile-seam clipped boxes.
+            bonus = 0.0
+            if b.source == "global_640" and b.height >= img_height * 0.45:
+                bonus = 0.08
+            elif b.source == "global_1280" and b.height < img_height * 0.45:
+                bonus = 0.06
+            elif b.source == "tile" and b.touches_seam:
+                bonus = -0.08
+            return b.confidence + bonus
 
+        ordered = sorted(candidates, key=priority, reverse=True)
         kept: list[_RawBox] = []
         for cand in ordered:
             duplicate = False
@@ -246,18 +348,79 @@ class PeopleCounter:
                 if iou >= NMS_IOU_THRESHOLD:
                     duplicate = True
                     break
-                # Any tile box clipped at an internal seam that mostly sits inside an
-                # already-accepted box is a split torso/head duplicate (not a new person).
-                if cand.touches_seam and containment >= 0.65:
+                # Only suppress tile-seam fragments that sit inside an already-accepted box;
+                # never delete a genuine child sitting in front of an adult from full-frame passes.
+                if cand.source == "tile" and cand.touches_seam and containment >= 0.65:
                     duplicate = True
                     break
-                # Suppress duplicate partial torso/head box nested inside a full-body box
-                if containment >= 0.85 and area_ratio >= 0.25:
+                if cand.source == "tile" and containment >= 0.85 and area_ratio >= 0.30:
                     duplicate = True
                     break
             if not duplicate:
                 kept.append(cand)
         return kept
+
+    @staticmethod
+    def _fuse_unmatched_faces(
+        body_boxes: list[_RawBox],
+        face_boxes: list[_RawBox],
+        img_width: int,
+        img_height: int,
+    ) -> list[_RawBox]:
+        """Match faces 1-to-1 to body boxes; add any unmatched face as a detected person.
+
+        This catches:
+        - Close-up selfie people whose body is cut off at the frame edge (head-only visible).
+        - Two people hugging/overlapping whose bodies merged into 1 YOLO box (2 faces -> 2 people).
+        - Occluded crowd heads whose bodies are hidden behind foreground people.
+        """
+        if not face_boxes:
+            return body_boxes
+
+        sorted_faces = sorted(face_boxes, key=lambda f: f.confidence, reverse=True)
+        claimed_body_indices: set[int] = set()
+        added_face_people: list[_RawBox] = []
+
+        for face in sorted_faces:
+            best_idx: int | None = None
+            best_dist = float("inf")
+
+            for idx, body in enumerate(body_boxes):
+                if idx in claimed_body_indices:
+                    continue
+                # Face center should fall inside (or slightly above) the upper 75% of the body box
+                pad_x = max(8.0, body.width * 0.12)
+                pad_y_top = max(8.0, body.height * 0.10)
+                in_x = (body.x1 - pad_x) <= face.cx <= (body.x2 + pad_x)
+                in_y = (body.y1 - pad_y_top) <= face.cy <= (body.y1 + body.height * 0.78)
+                # Face shouldn't be much larger than the body box itself
+                size_ok = face.width <= body.width * 1.15 and face.height <= body.height * 1.15
+                if in_x and in_y and size_ok:
+                    expected_head_y = body.y1 + min(body.height * 0.22, face.height * 0.9)
+                    dist = math.hypot(face.cx - body.cx, face.cy - expected_head_y)
+                    if dist < best_dist:
+                        best_dist = dist
+                        best_idx = idx
+
+            if best_idx is not None:
+                claimed_body_indices.add(best_idx)
+            else:
+                # Expand face box slightly around head/neck for clear visual annotation
+                pad_x = face.width * 0.25
+                pad_top = face.height * 0.22
+                pad_bottom = face.height * 0.35
+                added_face_people.append(
+                    _RawBox(
+                        x1=max(0.0, face.x1 - pad_x),
+                        y1=max(0.0, face.y1 - pad_top),
+                        x2=min(float(img_width), face.x2 + pad_x),
+                        y2=min(float(img_height), face.y2 + pad_bottom),
+                        confidence=face.confidence,
+                        source="face",
+                    )
+                )
+
+        return body_boxes + added_face_people
 
     def count_people(
         self,
@@ -272,25 +435,52 @@ class PeopleCounter:
 
         start = time.perf_counter()
 
-        global_boxes = self._predict_boxes(
+        # Pass 1: Fast native-scale pass (640px) — ideal for close-ups & selfies
+        boxes_640 = self._predict_boxes(
             normalized,
             confidence=confidence,
-            imgsz=GLOBAL_IMGSZ,
-            from_global=True,
+            imgsz=NATIVE_IMGSZ,
+            source="global_640",
             max_det=500,
         )
 
-        tiling_used = self._should_use_tiling(global_boxes, height, normalized_mode)
+        # Pass 2: Conditional high-res pass (1280px) — ideal for medium/distant scenes
+        use_highres = self._needs_highres_pass(boxes_640, height, normalized_mode)
+        if use_highres:
+            boxes_1280 = self._predict_boxes(
+                normalized,
+                confidence=confidence,
+                imgsz=HIGHRES_IMGSZ,
+                source="global_1280",
+                max_det=500,
+            )
+            # Keep large close-up foreground boxes from 640px + all high-res 1280px boxes
+            large_640 = [b for b in boxes_640 if b.height >= height * 0.42]
+            global_merged = self._merge_body_boxes(large_640 + boxes_1280, height)
+            strategy = "Đa tỉ lệ (640px + 1280px)"
+        else:
+            global_merged = self._merge_body_boxes(boxes_640, height)
+            strategy = "Cận cảnh (640px)"
+
+        # Pass 3: Adaptive 2x2 overlapping tiling for dense crowds
+        tiling_used = self._should_use_tiling(global_merged, height, normalized_mode)
         if tiling_used:
             tile_boxes = self._run_tiled_pass(normalized, confidence=confidence)
-            merged = self._merge_boxes(global_boxes + tile_boxes)
+            body_boxes = self._merge_body_boxes(global_merged + tile_boxes, height)
+            strategy = "Đám đông (1280px + Chia ô 2×2)"
         else:
-            merged = self._merge_boxes(global_boxes)
+            body_boxes = global_merged
+
+        # Pass 4: YuNet Face-Body 1-to-1 Fusion (catches occluded/head-only people)
+        face_boxes = self._detect_faces(normalized)
+        final_boxes = self._fuse_unmatched_faces(body_boxes, face_boxes, width, height)
+        if len(final_boxes) > len(body_boxes):
+            strategy += " + Face Fusion"
 
         elapsed_ms = (time.perf_counter() - start) * 1000.0
 
         # Sort left-to-right so numbered labels are easy to follow visually
-        merged.sort(key=lambda b: (b.x1, b.y1))
+        final_boxes.sort(key=lambda b: (b.x1, b.y1))
         detections = [
             Detection(
                 index=idx,
@@ -301,8 +491,9 @@ class PeopleCounter:
                     min(width, int(round(b.x2))),
                     min(height, int(round(b.y2))),
                 ],
+                source="face" if b.source == "face" else "body",
             )
-            for idx, b in enumerate(merged, start=1)
+            for idx, b in enumerate(final_boxes, start=1)
         ]
 
         annotated = self._draw_annotations(normalized, detections)
@@ -319,6 +510,7 @@ class PeopleCounter:
             confidence_threshold=round(confidence, 2),
             mode_requested=normalized_mode,
             tiling_used=tiling_used,
+            strategy_used=strategy,
         )
 
     @staticmethod
@@ -335,13 +527,15 @@ class PeopleCounter:
         except TypeError:
             font = ImageFont.load_default()
 
-        box_color = (13, 148, 136)  # Teal accent matching course theme
-        text_bg = (15, 23, 42)      # Dark navy badge
+        body_color = (13, 148, 136)   # Teal for YOLO body detections
+        face_color = (245, 158, 11)   # Amber for face-fusion rescued detections
+        text_bg = (15, 23, 42)
         text_fg = (255, 255, 255)
 
         for det in detections:
             x1, y1, x2, y2 = det.bbox
-            draw.rectangle([x1, y1, x2, y2], outline=box_color, width=line_width)
+            color = face_color if det.source == "face" else body_color
+            draw.rectangle([x1, y1, x2, y2], outline=color, width=line_width)
 
             label = f"#{det.index}" if is_dense else f"#{det.index} {int(round(det.confidence * 100))}%"
             text_bbox = draw.textbbox((0, 0), label, font=font)

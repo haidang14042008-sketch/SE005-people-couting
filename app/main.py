@@ -99,6 +99,7 @@ async def count_people_endpoint(
         "confidence_threshold": result.confidence_threshold,
         "mode": result.mode_requested,
         "tiling_used": result.tiling_used,
+        "strategy": result.strategy_used,
         "inference_ms": result.inference_ms,
         "image_size": {"width": result.image_width, "height": result.image_height},
         "detections": [det.to_dict() for det in result.detections],

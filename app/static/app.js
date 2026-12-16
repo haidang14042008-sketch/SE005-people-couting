@@ -157,7 +157,7 @@ countBtn.addEventListener("click", async () => {
 
     metaChips.innerHTML = `
       <span class="chip">Model: ${data.model}</span>
-      <span class="chip">${data.tiling_used ? "Quét chia ô 2×2" : "Quét toàn ảnh 1280px"}</span>
+      <span class="chip">${data.strategy || (data.tiling_used ? "Quét chia ô 2×2" : "Đa tỉ lệ")}</span>
       <span class="chip">Thời gian: ${data.inference_ms} ms</span>
       <span class="chip">Ngưỡng: ${data.confidence_threshold.toFixed(2)}</span>
       <span class="chip">Kích thước: ${data.image_size.width}×${data.image_size.height}</span>

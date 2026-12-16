@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 - **Input:** 1 tệp ảnh (`JPG`, `PNG`, `WEBP`, `BMP`, tối đa 15 MB) + chế độ nhận diện (`auto` / `standard` / `crowd`) và ngưỡng tin cậy mặc định `0.30`.
-- **AI Model:** `yolo11m.pt` (Ultralytics YOLO11 medium, huấn luyện sẵn trên tập dữ liệu COCO), suy luận ở độ phân giải cao `imgsz=1280`, `iou=0.60`, tự động kích hoạt quét chia ô `2×2` chồng lấp cho đám đông dày, lọc riêng lớp `0` (`person`). Chạy hoàn toàn offline trên CPU, không cần API key.
+- **AI Model:** `yolo11m.pt` (Ultralytics YOLO11 medium, huấn luyện sẵn trên tập dữ liệu COCO) kết hợp **đa tỉ lệ thích ứng (`640px` cho ảnh cận cảnh/selfie, `1280px` + quét chia ô `2×2` cho đám đông)** và **YuNet Face Fusion** (`face_detection_yunet_2023mar.onnx`, 227 KB) để bổ sung người chỉ lộ mặt/đầu khi thân bị che khuất. Chạy hoàn toàn offline trên CPU, không cần API key.
 - **Output:** Tổng số người đếm được, ảnh đã vẽ khung đánh số `#1, #2, ...` kèm độ tin cậy `%`, và bảng chi tiết tọa độ.
 
 ---
@@ -91,10 +91,10 @@ Mở trình duyệt tại: **http://localhost:8000**
 
 | Test Case | Ảnh đầu vào | Mô tả tình huống | Kết quả kỳ vọng | YOLOv8n cũ (640px) | YOLO11m mới (1280px + Auto Tiling) | Độ tin cậy (min – max) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **Case 1** | `test_images/case1_small_group.jpg` | Nhóm 4 sinh viên đứng rõ nét ngoài sân trường | 4 | 4 | **4** | 89.4% – 93.1% |
-| **Case 2** | `test_images/case2_crowd_plaza.jpg` | Quảng trường 13 người (đứng xa, ngồi bậc thang, 2 người chồng nhau) | 13 | 13 *(min 40.6%)* | **13** | **86.4% – 92.1%** |
+| **Case 1** | `test_images/case1_small_group.jpg` | Nhóm 4 sinh viên đứng rõ nét ngoài sân trường | 4 | 4 | **4** *(Cận cảnh 640px)* | 85.3% – 93.1% |
+| **Case 2** | `test_images/case2_crowd_plaza.jpg` | Quảng trường 13 người (đứng xa, ngồi bậc thang, 2 người chồng nhau) | 13 | 13 *(min 40.6%)* | **13** *(Đa tỉ lệ)* | **86.4% – 92.1%** |
 | **Case 3** | `test_images/case3_empty_lobby.jpg` | Sảnh tòa nhà trống hoàn toàn (ghế gỗ, cây cảnh, cửa kính) | 0 | 0 | **0** | — |
-| **Case 4** | `test_images/case4_dense_crowd.jpg` | Đám đông lễ hội ngoài trời rất dày, nhiều người bị che khuất | ~25–30+ | 14–15 | **23** *(Auto Tiling 2×2)* | 35.0% – 92.9% |
+| **Case 4** | `test_images/case4_dense_crowd.jpg` | Đám đông lễ hội ngoài trời rất dày, nhiều người bị che khuất | ~25–30+ | 14–15 | **25** *(Chia ô + Face Fusion)* | 35.0% – 92.9% |
 
 Chạy lại bộ kiểm thử tự động:
 

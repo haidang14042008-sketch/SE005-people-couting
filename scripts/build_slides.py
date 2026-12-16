@@ -401,8 +401,8 @@ def build_presentation() -> Path:
         (
             "Case 4 · Đám đông lễ hội dày",
             RESULTS_DIR / "case4_dense_crowd_annotated.jpg",
-            "v8n cũ: 14–15  →  YOLO11m: 23 người",
-            "Tự động bật Auto Tiling 2×2 · Case 3 sảnh trống: 0/0",
+            "v8n cũ: 14–15  →  Mới: 25 người",
+            "Auto Tiling 2×2 + YuNet Face Fusion · Case 3 trống: 0/0",
         ),
     ]
 
@@ -479,7 +479,7 @@ def build_presentation() -> Path:
         [
             "Gợi ý ban đầu: dùng YOLOv8n (640px) mặc định và pip install ultralytics trực tiếp trong Docker.",
             "Kiểm chứng thực tế: YOLOv8n bỏ sót nhiều người trên đám đông dày (chỉ đếm 14–15 người ở Case 4) và phải liên tục chỉnh confidence.",
-            "Chỉnh sửa 1: nâng cấp lên YOLO11m + độ phân giải 1280px + IoU 0.60 + Auto Tiling 2×2 → đếm chuẩn & ổn định ở ngưỡng cố định 0.30.",
+            "Chỉnh sửa 1: nâng cấp YOLO11m Đa tỉ lệ (640px cận cảnh / 1280px + chia ô 2×2 đám đông) + YuNet Face Fusion → ổn định ở ngưỡng 0.30.",
             "Chỉnh sửa 2: cài PyTorch CPU wheel trong Dockerfile (giảm ~2 GB) và chuẩn hóa xoay EXIF bằng Pillow.",
         ],
         font_size=13.5,

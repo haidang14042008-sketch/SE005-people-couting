@@ -63,22 +63,26 @@ flowchart LR
 ```
 
 ### Giải thích phần AI Model (đúng phạm vi môn SE005)
-- **Mô hình sử dụng:** **YOLO11m** (`yolo11m.pt`, ~38.8 MB) từ thư viện `ultralytics`, huấn luyện sẵn (*pretrained*) trên bộ dữ liệu COCO (80 lớp đối tượng).
-- **Cách ứng dụng dùng mô hình:** Gọi `model.predict(source=image, classes=[0], conf=0.30, iou=0.60, imgsz=1280)` để chỉ giữ lại lớp `0` (`person`). Với ảnh đám đông dày (`≥ 15` người hoặc người nhỏ ở xa), hệ thống tự động kích hoạt chế độ **quét chia ô 2×2 chồng lấp (Adaptive Tiling)** và gộp khung bằng NMS chống đếm trùng.
-- **Lý do nâng cấp từ YOLOv8n lên YOLO11m:** Bản thử nghiệm đầu dùng `yolov8n.pt` ở `640px` cho sai số lớn trên đám đông và buộc người dùng liên tục chỉnh ngưỡng tin cậy. Nâng lên `yolo11m.pt` ở `1280px` + `iou=0.60` + `Auto Tiling` giúp ổn định kết quả ở một ngưỡng mặc định duy nhất `0.30` và chạy hoàn toàn offline trên CPU.
+- **Mô hình sử dụng:** **YOLO11m** (`yolo11m.pt`, ~38.8 MB) kết hợp bộ phát hiện khuôn mặt nhẹ **OpenCV YuNet** (`face_detection_yunet_2023mar.onnx`, ~227 KB).
+- **Cách ứng dụng dùng mô hình (4 bước thích ứng):**
+  1. Quét nhanh ở tỉ lệ gốc **`640px`** (tối ưu vùng cảm thụ cho ảnh selfie/chân dung cận cảnh).
+  2. Tự động kích hoạt **`1280px`** khi ảnh có người ở xa hoặc nhiều người, và gộp đa tỉ lệ (`iou=0.60`).
+  3. Với đám đông dày (`≥ 15` người), tự động chạy thêm **quét chia ô 2×2 chồng lấp**.
+  4. **YuNet Face-Body Fusion (ghép 1-1):** bất kỳ khuôn mặt tin cậy cao (`≥ 75%`) nào chưa khớp với khung cơ thể YOLO (do bị che thân sau vai người khác hoặc cắt mép khung hình) sẽ được bổ sung thành một người riêng biệt.
+- **Lý do tối ưu qua nhiều vòng kiểm thử:** Bản đầu (`yolov8n @ 640px`) bỏ sót đám đông; bản thử thứ hai (ép cứng `1280px`) lại làm giảm độ tin cậy trên ảnh selfie cận cảnh do vật thể lớn vượt vùng cảm thụ. Kiến trúc **Đa tỉ lệ thích ứng + Face Fusion** giải quyết trọn vẹn cả ảnh selfie cận cảnh lẫn đám đông dày ở cùng một ngưỡng mặc định `0.30`.
 
 ---
 
 ## 4. Kết quả kiểm thử thực tế (4 Test Cases — Confidence cố định = 0.30)
 
-Ứng dụng được kiểm thử bằng script thực tế (`scripts/run_test_cases.py`) chạy trên **YOLO11m (`imgsz=1280`, `iou=0.60`, chế độ `auto`)** cùng bộ kiểm thử tự động `pytest` (`tests/test_api.py`).
+Ứng dụng được kiểm thử bằng script thực tế (`scripts/run_test_cases.py`) chạy trên **YOLO11m Đa tỉ lệ (`640px`/`1280px` + Auto Tiling) + YuNet Face Fusion** cùng bộ kiểm thử tự động `pytest` (`tests/test_api.py`).
 
-| Case | Tệp ảnh đầu vào | Mô tả tình huống | Kỳ vọng | YOLOv8n cũ (640px) | YOLO11m mới (1280px) | Độ tin cậy (min – max) | Nhận xét |
+| Case | Tệp ảnh đầu vào | Mô tả tình huống | Kỳ vọng | YOLOv8n cũ (640px) | YOLO11m Đa tỉ lệ + Face Fusion | Độ tin cậy (min – max) | Nhận xét |
 | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **1** | `test_images/case1_small_group.jpg` | 4 sinh viên đứng rõ nét, tách biệt ngoài sân trường | **4** | 4 | **4** | 89.4% – 93.1% | Chính xác 4/4 người, không bị nhầm balo. |
-| **2** | `test_images/case2_crowd_plaza.jpg` | Quảng trường 13 người (người ngồi xa + 2 người chồng nhau) | **13** | 13 *(min 40.6%)* | **13** | **86.4% – 92.1%** | Toàn bộ 13 người đều đạt >86% tin cậy — không cần chỉnh ngưỡng tay. |
-| **3** | `test_images/case3_empty_lobby.jpg` | Sảnh tòa nhà trống hoàn toàn (ghế gỗ, cây cảnh, cửa kính) | **0** | 0 | **0** | — | Chính xác 0/0, không phát sinh dương tính giả (*false positive*). |
-| **4** | `test_images/case4_dense_crowd.jpg` | Đám đông lễ hội ngoài trời rất dày, che khuất nhiều lớp | **~25–30+** | 14–15 | **23** *(Auto Tiling)* | 35.0% – 92.9% | Tăng +64% số người phát hiện được so với YOLOv8n; chỉ bỏ sót vài người bị che gần hết ở rất xa. |
+| **1** | `test_images/case1_small_group.jpg` | 4 sinh viên đứng rõ nét, tách biệt ngoài sân trường | **4** | 4 | **4** *(Cận cảnh 640px)* | 85.3% – 93.1% | Chính xác 4/4 người, chạy nhanh (~1.2s), không nhầm balo. |
+| **2** | `test_images/case2_crowd_plaza.jpg` | Quảng trường 13 người (người ngồi xa + 2 người chồng nhau) | **13** | 13 *(min 40.6%)* | **13** *(Đa tỉ lệ)* | **86.4% – 92.1%** | Toàn bộ 13 người đều đạt >86% tin cậy — không cần chỉnh ngưỡng tay. |
+| **3** | `test_images/case3_empty_lobby.jpg` | Sảnh tòa nhà trống hoàn toàn (ghế gỗ, cây cảnh, cửa kính) | **0** | 0 | **0** | — | Chính xác 0/0, 0 dương tính giả từ cả YOLO và YuNet. |
+| **4** | `test_images/case4_dense_crowd.jpg` | Đám đông lễ hội ngoài trời rất dày, che khuất nhiều lớp | **~25–30+** | 14–15 | **25** *(Chia ô + Face Fusion)* | 35.0% – 92.9% | Tăng +67% so với YOLOv8n; YuNet bắt thêm được người chỉ ló đầu sau vai. |
 
 ### Kiểm thử tự động API (`pytest -v`)
 - Kiểm tra `GET /health` trả về `200 OK` và tên model.
@@ -96,10 +100,11 @@ flowchart LR
 - **Đóng gói ứng dụng AI chạy offline bằng Docker:** Tìm hiểu cách viết `Dockerfile` tối ưu layer cache (copy `requirements.txt` trước khi copy mã nguồn `app/`), cấu hình biến môi trường `MODEL_PATH`, và tải sẵn trọng số `yolov8n.pt` ngay trong bước `docker build`. Nhờ đó, khi chạy `docker compose up`, ứng dụng khởi động ngay mà không phải tải lại model từ Internet.
 
 ### 5.2. Một gợi ý của AI đã kiểm chứng và chỉnh sửa
-- **Gợi ý ban đầu của AI:** Dùng mô hình nhỏ `yolov8n.pt` ở độ phân giải mặc định `640px` và cài `ultralytics` trực tiếp trong Docker.
+- **Gợi ý ban đầu của AI:** Dùng mô hình nhỏ `yolov8n.pt` ở `640px` (hoặc ép cố định `1280px` cho mọi ảnh).
 - **Kiểm chứng thực tế & chỉnh sửa:**
-  1. Khi chạy thử trên ảnh đám đông thực tế (`case4_dense_crowd.jpg`), `yolov8n.pt` (`640px`) chỉ đếm được `14–15` người và buộc phải chỉnh liên tục ngưỡng `confidence`. Nhóm đã nâng cấp lên **`yolo11m.pt`**, tăng độ phân giải suy luận lên **`imgsz=1280`**, tinh chỉnh `iou=0.60` (tránh gộp nhầm 2 người đi sát nhau) và bổ sung **quét chia ô 2×2 chồng lấp (Auto Tiling)** → độ tin cậy tối thiểu ở Case 2 tăng từ `40.6%` lên `86.4%`, Case 4 tăng từ `14` lên `23` người ở cùng 1 ngưỡng cố định `0.30`.
-  2. Trong `Dockerfile`, thay vì để `pip` tự tải PyTorch kèm CUDA nặng ~2.5 GB, nhóm cài trước **PyTorch CPU wheel** và tải sẵn trọng số `yolo11m.pt` lúc build để chạy offline gọn nhẹ.
+  1. `yolov8n.pt (640px)` bỏ sót nhiều người trên đám đông dày (`14–15` người ở Case 4); ngược lại, ép cố định `1280px` lại làm lệch vùng cảm thụ của YOLO trên ảnh selfie cận cảnh (khiến người ở sát mép khung tụt tin cậy từ `87.5%` xuống `11.3%` và bị bỏ sót).
+  2. Nhóm đã sửa sang kiến trúc **Đa tỉ lệ thích ứng (`640px` cho ảnh cận cảnh, `1280px` + chia ô `2×2` cho đám đông)** kết hợp **YuNet Face Fusion** ghép khuôn mặt 1-1 để không bỏ sót người chỉ lộ đầu/mặt — giúp đếm chính xác cả ảnh selfie 3 người lẫn đám đông dày (`25` người) ở cùng một ngưỡng cố định `0.30`.
+  3. Trong `Dockerfile`, cài trước **PyTorch CPU wheel** và tải sẵn cả trọng số `yolo11m.pt` lẫn `face_detection_yunet_2023mar.onnx` lúc build để chạy offline gọn nhẹ.
 
 ---
 
