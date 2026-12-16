@@ -1,0 +1,9 @@
+services:
+  people-counting:
+    build: .
+    container_name: se005-people-counting
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_PATH=/app/models/yolov8n.pt
+    restart: unless-stopped

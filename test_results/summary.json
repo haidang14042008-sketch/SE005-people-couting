@@ -1,0 +1,32 @@
+[
+  {
+    "file": "case1_small_group.jpg",
+    "image_size": "1344x756",
+    "actual_count": 4,
+    "inference_ms": 576.6,
+    "confidence_threshold": 0.25,
+    "min_conf": 0.891,
+    "max_conf": 0.932,
+    "annotated_output": "test_results\\case1_small_group_annotated.jpg"
+  },
+  {
+    "file": "case2_crowd_plaza.jpg",
+    "image_size": "1344x756",
+    "actual_count": 13,
+    "inference_ms": 171.8,
+    "confidence_threshold": 0.25,
+    "min_conf": 0.406,
+    "max_conf": 0.88,
+    "annotated_output": "test_results\\case2_crowd_plaza_annotated.jpg"
+  },
+  {
+    "file": "case3_empty_lobby.jpg",
+    "image_size": "1344x756",
+    "actual_count": 0,
+    "inference_ms": 163.8,
+    "confidence_threshold": 0.25,
+    "min_conf": null,
+    "max_conf": null,
+    "annotated_output": "test_results\\case3_empty_lobby_annotated.jpg"
+  }
+]
