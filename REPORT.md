@@ -3,6 +3,11 @@
 
 - **Môn học:** SE005 — Giới thiệu ngành Kỹ thuật phần mềm
 - **Đề tài lựa chọn:** #8 — People counting (*Crowd photo → Number of people detected*)
+- **Thành viên nhóm:**
+  - Nguyễn Anh Khoa — `26520919`
+  - Trần Ngọc Quốc Khánh — `26520890`
+  - Lê Gia Phúc — `26521617`
+  - Phùng Hải Đăng — `26520257`
 - **Link GitHub Repository:** `<Điền link GitHub sau khi push code tại đây>`
 
 ---
@@ -99,10 +104,9 @@ flowchart LR
 
 ## 6. Phân công và đóng góp của từng thành viên
 
-> *(Nhóm điền thông tin họ tên, MSSV và tỷ lệ đóng góp thực tế trước khi nộp bài)*
-
 | STT | Họ và tên | MSSV | Vai trò & Công việc đảm nhận | Mức độ đóng góp |
 | :-: | :--- | :--- | :--- | :---: |
-| 1 | `<Họ tên thành viên 1>` | `<MSSV>` | Định nghĩa bài toán, thiết kế luồng hệ thống, xây dựng Backend API (`app/main.py`) và tích hợp YOLOv8n (`app/detector.py`). | `...%` |
-| 2 | `<Họ tên thành viên 2>` | `<MSSV>` | Thiết kế và lập trình giao diện Web 1 màn hình (`index.html`, `style.css`, `app.js`). | `...%` |
-| 3 | `<Họ tên thành viên 3>` | `<MSSV>` | Cấu hình Docker (`Dockerfile`, `docker-compose.yml`), chuẩn bị 3 ảnh kiểm thử, chạy test và viết báo cáo (`README.md`, `REPORT.md`). | `...%` |
+| 1 | Nguyễn Anh Khoa | 26520919 | Phân tích bài toán, đặc tả yêu cầu Input/Output, thiết kế luồng hệ thống và tích hợp mô hình pretrained YOLOv8n (`app/detector.py`). | 25% |
+| 2 | Trần Ngọc Quốc Khánh | 26520890 | Xây dựng Backend API với FastAPI (`app/main.py`), kiểm tra hợp lệ dữ liệu đầu vào và chuẩn hóa ảnh EXIF. | 25% |
+| 3 | Lê Gia Phúc | 26521617 | Thiết kế và lập trình giao diện Web 1 màn hình (`index.html`, `style.css`, `app.js`) và chức năng xem ảnh Có khung / Ảnh gốc. | 25% |
+| 4 | Phùng Hải Đăng | 26520257 | Cấu hình Docker (`Dockerfile`, `docker-compose.yml`), chuẩn bị 3 ảnh test, viết bộ kiểm thử `pytest`, báo cáo (`REPORT.md`, `README.md`) và slide thuyết trình. | 25% |

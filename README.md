@@ -113,3 +113,15 @@ python scripts/run_test_cases.py
 
 - Báo cáo chi tiết (bài toán, yêu cầu, thiết kế, kết quả test, kiến thức tự học, gợi ý AI đã kiểm chứng, phân công nhóm): xem [REPORT.md](REPORT.md).
 - Kịch bản demo và thuyết trình 5–7 phút: xem [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
+- Slide thuyết trình PowerPoint: [SE005_People_Counting_Presentation.pptx](SE005_People_Counting_Presentation.pptx).
+
+---
+
+## 7. Thành viên nhóm
+
+| STT | Họ và tên | MSSV |
+| :-: | :--- | :--- |
+| 1 | Nguyễn Anh Khoa | 26520919 |
+| 2 | Trần Ngọc Quốc Khánh | 26520890 |
+| 3 | Lê Gia Phúc | 26521617 |
+| 4 | Phùng Hải Đăng | 26520257 |

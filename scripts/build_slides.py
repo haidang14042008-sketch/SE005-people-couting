@@ -178,24 +178,25 @@ def build_presentation() -> Path:
     sp.font.size = Pt(20)
     sp.font.color.rgb = RGBColor(203, 213, 225)
 
-    meta_box = add_card(s1, 0.8, 4.9, 11.7, 1.65, NAVY_SOFT)
+    meta_box = add_card(s1, 0.8, 4.65, 11.7, 2.05, NAVY_SOFT)
     meta_box.line.color.rgb = TEAL
-    mt = s1.shapes.add_textbox(Inches(1.1), Inches(5.12), Inches(11.1), Inches(1.3))
+    mt = s1.shapes.add_textbox(Inches(1.1), Inches(4.85), Inches(11.1), Inches(1.7))
     mtf = mt.text_frame
     mtf.word_wrap = True
     lines = [
         "Đề tài số 8: People Counting (Crowd photo → Number of people detected)",
-        "Thành viên nhóm: <Điền Họ tên & MSSV thành viên tại đây>",
+        "Thành viên: Nguyễn Anh Khoa (26520919)  ·  Trần Ngọc Quốc Khánh (26520890)",
+        "                    Lê Gia Phúc (26521617)  ·  Phùng Hải Đăng (26520257)",
         "GitHub Repository: <Điền link GitHub sau khi push>",
     ]
     for i, text in enumerate(lines):
         mp = mtf.paragraphs[0] if i == 0 else mtf.add_paragraph()
         mp.text = text
         mp.font.name = FONT_NAME
-        mp.font.size = Pt(14)
+        mp.font.size = Pt(13.5)
         mp.font.color.rgb = WHITE if i == 0 else RGBColor(203, 213, 225)
         mp.font.bold = i == 0
-        mp.space_after = Pt(6)
+        mp.space_after = Pt(5)
 
     # =========================================================================
     # SLIDE 2: Problem, Intended User & Main Requirements
@@ -495,18 +496,19 @@ def build_presentation() -> Path:
         7,
     )
 
-    table_shape = s7.shapes.add_table(4, 4, Inches(0.65), Inches(1.65), Inches(12.03), Inches(2.9))
+    table_shape = s7.shapes.add_table(5, 4, Inches(0.65), Inches(1.55), Inches(12.03), Inches(3.25))
     table = table_shape.table
-    table.columns[0].width = Inches(2.6)
-    table.columns[1].width = Inches(1.6)
-    table.columns[2].width = Inches(6.23)
-    table.columns[3].width = Inches(1.6)
+    table.columns[0].width = Inches(2.65)
+    table.columns[1].width = Inches(1.5)
+    table.columns[2].width = Inches(6.48)
+    table.columns[3].width = Inches(1.4)
 
     headers = ["Họ và tên", "MSSV", "Công việc đảm nhận", "Đóng góp"]
     rows = [
-        ["<Thành viên 1>", "<MSSV>", "Phân tích bài toán, thiết kế luồng, xây dựng FastAPI & tích hợp YOLOv8n", "...%"],
-        ["<Thành viên 2>", "<MSSV>", "Thiết kế và lập trình giao diện Web 1 màn hình (HTML/CSS/JS)", "...%"],
-        ["<Thành viên 3>", "<MSSV>", "Cấu hình Docker, chuẩn bị 3 test cases, pytest và viết báo cáo/README", "...%"],
+        ["Nguyễn Anh Khoa", "26520919", "Phân tích bài toán, thiết kế luồng hệ thống & tích hợp mô hình YOLOv8n (detector.py)", "25%"],
+        ["Trần Ngọc Quốc Khánh", "26520890", "Xây dựng Backend FastAPI (main.py), kiểm tra dữ liệu đầu vào & chuẩn hóa ảnh EXIF", "25%"],
+        ["Lê Gia Phúc", "26521617", "Thiết kế & lập trình giao diện Web 1 màn hình (HTML/CSS/JS) và đối chiếu khung", "25%"],
+        ["Phùng Hải Đăng", "26520257", "Cấu hình Docker, chuẩn bị 3 ảnh test, kiểm thử pytest, báo cáo & slide thuyết trình", "25%"],
     ]
 
     for c_idx, htext in enumerate(headers):
@@ -517,7 +519,7 @@ def build_presentation() -> Path:
         p = cell.text_frame.paragraphs[0]
         p.text = htext
         p.font.name = FONT_NAME
-        p.font.size = Pt(13)
+        p.font.size = Pt(12.5)
         p.font.bold = True
         p.font.color.rgb = WHITE
 
@@ -530,12 +532,12 @@ def build_presentation() -> Path:
             p = cell.text_frame.paragraphs[0]
             p.text = val
             p.font.name = FONT_NAME
-            p.font.size = Pt(12.5)
+            p.font.size = Pt(12)
             p.font.color.rgb = TEXT_DARK
 
-    demo_card = add_card(s7, 0.65, 4.95, 12.03, 1.65, NAVY)
+    demo_card = add_card(s7, 0.65, 5.05, 12.03, 1.55, NAVY)
     demo_card.line.color.rgb = TEAL
-    dtb = s7.shapes.add_textbox(Inches(0.95), Inches(5.18), Inches(11.4), Inches(1.2))
+    dtb = s7.shapes.add_textbox(Inches(0.95), Inches(5.25), Inches(11.4), Inches(1.15))
     dtf = dtb.text_frame
     dtf.word_wrap = True
     dp1 = dtf.paragraphs[0]
