@@ -26,7 +26,7 @@ YOLO_IOU_THRESHOLD = 0.60
 NMS_IOU_THRESHOLD = 0.55
 TILE_OVERLAP = 0.25
 FACE_SCORE_NORMAL = 0.68
-FACE_SCORE_CROWD = 0.55
+FACE_SCORE_CROWD = 0.50
 FACE_MAX_SIDE = 1600
 VALID_MODES = {"auto", "standard", "crowd"}
 
@@ -224,12 +224,18 @@ class PeopleCounter:
                 kept.append(cand)
         return kept
 
-    def _detect_faces(self, image: Image.Image, dense_crowd: bool = False) -> list[_RawBox]:
+    def _detect_faces(
+        self,
+        image: Image.Image,
+        dense_crowd: bool = False,
+        confidence: float = DEFAULT_CONFIDENCE,
+    ) -> list[_RawBox]:
         detector = self._get_face_detector()
         if detector is None:
             return []
 
-        score_th = FACE_SCORE_CROWD if dense_crowd else FACE_SCORE_NORMAL
+        base_th = FACE_SCORE_CROWD if dense_crowd else FACE_SCORE_NORMAL
+        score_th = max(0.45, min(0.85, base_th + (confidence - DEFAULT_CONFIDENCE) * 0.5))
         min_face_px = 10.0 if dense_crowd else 14.0
         detector.setScoreThreshold(score_th)
 
@@ -607,7 +613,7 @@ class PeopleCounter:
             body_boxes = global_merged
 
         # Pass 4: YuNet Face-Body 1-to-1 Fusion (uses upscaled 2x2 tiles on dense crowds)
-        face_boxes = self._detect_faces(normalized, dense_crowd=tiling_used)
+        face_boxes = self._detect_faces(normalized, dense_crowd=tiling_used, confidence=confidence)
         final_boxes = self._fuse_unmatched_faces(body_boxes, face_boxes, width, height)
         if len(final_boxes) > len(body_boxes):
             strategy += " + Tiled Face Fusion" if tiling_used else " + Face Fusion"
