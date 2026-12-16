@@ -26,7 +26,7 @@ YOLO_IOU_THRESHOLD = 0.60
 NMS_IOU_THRESHOLD = 0.55
 TILE_OVERLAP = 0.25
 FACE_SCORE_THRESHOLD = 0.75
-FACE_MAX_SIDE = 1280
+FACE_MAX_SIDE = 1600
 VALID_MODES = {"auto", "standard", "crowd"}
 
 _MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
@@ -323,6 +323,29 @@ class PeopleCounter:
         return tile_boxes
 
     @staticmethod
+    def _is_same_head_nested_duplicate(a: _RawBox, b: _RawBox, containment: float) -> bool:
+        """Detect upper-body vs full-body double-boxes of the SAME person (e.g. seated at a table).
+
+        Unlike a child standing in front of an adult (whose head sits much lower or shifted aside),
+        an upper-body box and full-body box of the same person share the same top head edge,
+        horizontal center, and shoulder width.
+        """
+        if containment < 0.78:
+            return False
+        larger, smaller = (a, b) if a.area >= b.area else (b, a)
+        if larger.width <= 0 or larger.height <= 0:
+            return False
+
+        top_diff = abs(smaller.y1 - larger.y1)
+        center_x_diff = abs(smaller.cx - larger.cx)
+        width_ratio = smaller.width / larger.width
+
+        same_top = top_diff <= max(14.0, larger.height * 0.16)
+        same_col = center_x_diff <= max(14.0, larger.width * 0.24)
+        similar_width = width_ratio >= 0.55
+        return same_top and same_col and similar_width
+
+    @staticmethod
     def _merge_body_boxes(candidates: list[_RawBox], img_height: int) -> list[_RawBox]:
         if not candidates:
             return []
@@ -348,8 +371,11 @@ class PeopleCounter:
                 if iou >= NMS_IOU_THRESHOLD:
                     duplicate = True
                     break
-                # Only suppress tile-seam fragments that sit inside an already-accepted box;
-                # never delete a genuine child sitting in front of an adult from full-frame passes.
+                # Suppress same-person upper-body vs full-body nested boxes (e.g. behind a table)
+                if PeopleCounter._is_same_head_nested_duplicate(existing, cand, containment):
+                    duplicate = True
+                    break
+                # Suppress tile-seam fragments that sit inside an already-accepted box
                 if cand.source == "tile" and cand.touches_seam and containment >= 0.65:
                     duplicate = True
                     break
@@ -361,64 +387,105 @@ class PeopleCounter:
         return kept
 
     @staticmethod
+    def _face_belongs_to_body_head(face: _RawBox, body: _RawBox) -> float | None:
+        """Return normalized head-match distance if `face` sits in `body`'s head zone, else None.
+
+        Using a tight upper-head zone prevents a front-row person's face (which sits near the
+        middle/lower half of a back-row person's tall body box) from stealing the back-row box.
+        """
+        if body.width <= 0 or body.height <= 0:
+            return None
+        if face.width > body.width * 1.15 or face.height > body.height * 1.15:
+            return None
+
+        aspect = body.height / body.width
+        # Full/standing bodies have their head in the top ~42%;
+        # compact head-and-shoulders boxes (aspect < 1.7) have their head in the top ~65%.
+        head_zone_ratio = 0.42 if aspect >= 1.7 else 0.65
+
+        pad_x = max(6.0, body.width * 0.14)
+        pad_y_top = max(6.0, body.height * 0.10)
+
+        in_x = (body.x1 - pad_x) <= face.cx <= (body.x2 + pad_x)
+        in_y = (body.y1 - pad_y_top) <= face.cy <= (body.y1 + body.height * head_zone_ratio)
+        # Also verify the top of the face isn't way below the top of the body box
+        top_ok = (face.y1 - body.y1) <= max(face.height * 0.9, body.height * (0.28 if aspect >= 1.7 else 0.42))
+
+        if not (in_x and in_y and top_ok):
+            return None
+
+        expected_head_y = body.y1 + min(body.height * 0.18, face.height * 0.75)
+        norm_dx = (face.cx - body.cx) / max(1.0, body.width)
+        norm_dy = (face.cy - expected_head_y) / max(1.0, body.height)
+        return math.hypot(norm_dx, norm_dy)
+
+    @staticmethod
     def _fuse_unmatched_faces(
         body_boxes: list[_RawBox],
         face_boxes: list[_RawBox],
         img_width: int,
         img_height: int,
     ) -> list[_RawBox]:
-        """Match faces 1-to-1 to body boxes; add any unmatched face as a detected person.
+        """Match faces 1-to-1 to body boxes by globally closest head match; add unmatched faces.
 
-        This catches:
-        - Close-up selfie people whose body is cut off at the frame edge (head-only visible).
-        - Two people hugging/overlapping whose bodies merged into 1 YOLO box (2 faces -> 2 people).
-        - Occluded crowd heads whose bodies are hidden behind foreground people.
+        Global closest-pair assignment guarantees every body box claims the face sitting at
+        its own top-center head first, preventing front-row faces from stealing back-row boxes
+        in tiered group photos.
         """
         if not face_boxes:
             return body_boxes
 
-        sorted_faces = sorted(face_boxes, key=lambda f: f.confidence, reverse=True)
-        claimed_body_indices: set[int] = set()
+        # Build all valid (distance, face_idx, body_idx) edges and match closest pairs first
+        edges: list[tuple[float, int, int]] = []
+        for f_idx, face in enumerate(face_boxes):
+            for b_idx, body in enumerate(body_boxes):
+                dist = PeopleCounter._face_belongs_to_body_head(face, body)
+                if dist is not None:
+                    edges.append((dist, f_idx, b_idx))
+
+        edges.sort(key=lambda item: item[0])
+
+        matched_faces: set[int] = set()
+        claimed_bodies: set[int] = set()
+        for _dist, f_idx, b_idx in edges:
+            if f_idx in matched_faces or b_idx in claimed_bodies:
+                continue
+            matched_faces.add(f_idx)
+            claimed_bodies.add(b_idx)
+
         added_face_people: list[_RawBox] = []
+        for f_idx, face in enumerate(face_boxes):
+            if f_idx in matched_faces:
+                continue
 
-        for face in sorted_faces:
-            best_idx: int | None = None
-            best_dist = float("inf")
-
-            for idx, body in enumerate(body_boxes):
-                if idx in claimed_body_indices:
+            # Extra safety guard: do not add an amber face box if it sits right on the exact
+            # top-center head of any existing body box (prevents double-boxing the same head).
+            duplicate_head = False
+            for body in body_boxes:
+                if body.width <= 0 or body.height <= 0:
                     continue
-                # Face center should fall inside (or slightly above) the upper 75% of the body box
-                pad_x = max(8.0, body.width * 0.12)
-                pad_y_top = max(8.0, body.height * 0.10)
-                in_x = (body.x1 - pad_x) <= face.cx <= (body.x2 + pad_x)
-                in_y = (body.y1 - pad_y_top) <= face.cy <= (body.y1 + body.height * 0.78)
-                # Face shouldn't be much larger than the body box itself
-                size_ok = face.width <= body.width * 1.15 and face.height <= body.height * 1.15
-                if in_x and in_y and size_ok:
-                    expected_head_y = body.y1 + min(body.height * 0.22, face.height * 0.9)
-                    dist = math.hypot(face.cx - body.cx, face.cy - expected_head_y)
-                    if dist < best_dist:
-                        best_dist = dist
-                        best_idx = idx
+                same_top = abs(face.y1 - body.y1) <= max(10.0, face.height * 0.65)
+                same_col = abs(face.cx - body.cx) <= max(10.0, body.width * 0.28)
+                _, containment, _ = _box_iou_and_containment(body, face)
+                if same_top and same_col and containment >= 0.75:
+                    duplicate_head = True
+                    break
+            if duplicate_head:
+                continue
 
-            if best_idx is not None:
-                claimed_body_indices.add(best_idx)
-            else:
-                # Expand face box slightly around head/neck for clear visual annotation
-                pad_x = face.width * 0.25
-                pad_top = face.height * 0.22
-                pad_bottom = face.height * 0.35
-                added_face_people.append(
-                    _RawBox(
-                        x1=max(0.0, face.x1 - pad_x),
-                        y1=max(0.0, face.y1 - pad_top),
-                        x2=min(float(img_width), face.x2 + pad_x),
-                        y2=min(float(img_height), face.y2 + pad_bottom),
-                        confidence=face.confidence,
-                        source="face",
-                    )
+            pad_x = face.width * 0.25
+            pad_top = face.height * 0.22
+            pad_bottom = face.height * 0.35
+            added_face_people.append(
+                _RawBox(
+                    x1=max(0.0, face.x1 - pad_x),
+                    y1=max(0.0, face.y1 - pad_top),
+                    x2=min(float(img_width), face.x2 + pad_x),
+                    y2=min(float(img_height), face.y2 + pad_bottom),
+                    confidence=face.confidence,
+                    source="face",
                 )
+            )
 
         return body_boxes + added_face_people
 
