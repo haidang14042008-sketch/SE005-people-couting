@@ -1,22 +1,27 @@
 // ---- DOM elements ----
 const tabUpload = document.getElementById("tabUpload");
 const tabCamera = document.getElementById("tabCamera");
-const uploadPane = document.getElementById("uploadPane");
-const cameraPane = document.getElementById("cameraPane");
-const inputSubtitle = document.getElementById("inputSubtitle");
+const uploadViewport = document.getElementById("uploadViewport");
+const cameraViewport = document.getElementById("cameraViewport");
+const uploadControls = document.getElementById("uploadControls");
+const cameraControls = document.getElementById("cameraControls");
+const modeEyebrow = document.getElementById("modeEyebrow");
 
 const imageInput = document.getElementById("imageInput");
 const dropzone = document.getElementById("dropzone");
 const placeholder = document.getElementById("placeholder");
-const previewImage = document.getElementById("previewImage");
-const fileBar = document.getElementById("fileBar");
+const stageImage = document.getElementById("stageImage");
+const viewportToolbar = document.getElementById("viewportToolbar");
 const fileName = document.getElementById("fileName");
 const clearBtn = document.getElementById("clearBtn");
-const modeSelect = document.getElementById("modeSelect");
+const viewToggle = document.getElementById("viewToggle");
+const toggleBtns = viewToggle.querySelectorAll(".toggle-btn, .mini-pill");
+
+const modePills = document.querySelectorAll("#modePills .choice-pill");
 const confidenceRange = document.getElementById("confidenceRange");
 const confidenceValue = document.getElementById("confidenceValue");
-const confidenceSummary = document.getElementById("confidenceSummary");
 const countBtn = document.getElementById("countBtn");
+const ctaArrow = document.getElementById("ctaArrow");
 const spinner = document.getElementById("spinner");
 const btnText = countBtn.querySelector(".btn-text");
 const errorBox = document.getElementById("errorBox");
@@ -34,26 +39,23 @@ const snapshotBtn = document.getElementById("snapshotBtn");
 const mobileCameraInput = document.getElementById("mobileCameraInput");
 const mobileCaptureBtn = document.getElementById("mobileCaptureBtn");
 
-// Result elements
+// Readout elements
 const countNumber = document.getElementById("countNumber");
 const countLabel = document.getElementById("countLabel");
-const metaChips = document.getElementById("metaChips");
-const emptyResult = document.getElementById("emptyResult");
-const resultImage = document.getElementById("resultImage");
-const viewToggle = document.getElementById("viewToggle");
-const toggleBtns = viewToggle.querySelectorAll(".toggle-btn");
+const metaLine = document.getElementById("metaLine");
 const detailsPanel = document.getElementById("detailsPanel");
 const detailsCount = document.getElementById("detailsCount");
 const detectionsBody = document.getElementById("detectionsBody");
 
 // ---- State ----
 let selectedFile = null;
+let selectedMode = "auto";
 let originalPreviewUrl = null;
 let annotatedDataUrl = null;
 let activeView = "annotated";
 
 let cameraStream = null;
-let facingMode = "user"; // "user" (front/webcam) or "environment" (rear phone camera)
+let facingMode = "user";
 let liveRunning = false;
 let liveInFlight = false;
 let liveTimerId = null;
@@ -69,22 +71,17 @@ function clearError() {
   errorBox.classList.add("hidden");
 }
 
-// ---- Shared Result Rendering ----
+function formatCount(n) {
+  return String(n).padStart(2, "0");
+}
+
 function updateCountDisplay(data, isLive = false) {
-  countNumber.textContent = data.count;
-  countLabel.textContent =
-    data.count === 0
-      ? "Không phát hiện người nào (0 people detected)"
-      : `${data.count} người được phát hiện (${data.count} ${data.count === 1 ? "person" : "people"} detected)`;
+  countNumber.textContent = formatCount(data.count);
+  countLabel.textContent = data.count === 0 ? "không có người" : "người được phát hiện";
 
   const fps = data.inference_ms > 0 ? (1000 / data.inference_ms).toFixed(1) : "—";
-  metaChips.innerHTML = `
-    <span class="chip">Model: ${data.model}</span>
-    <span class="chip">${data.strategy || (data.tiling_used ? "Quét chia ô 2×2" : "Đa tỉ lệ")}</span>
-    <span class="chip">Thời gian: ${data.inference_ms} ms${isLive ? ` (~${fps} FPS)` : ""}</span>
-    <span class="chip">Ngưỡng: ${data.confidence_threshold.toFixed(2)}</span>
-    <span class="chip">Kích thước: ${data.image_size.width}×${data.image_size.height}</span>
-  `;
+  const strategy = data.strategy || (data.tiling_used ? "Chia ô 2×2" : "Đa tỉ lệ");
+  metaLine.textContent = `${strategy} · ${data.inference_ms} ms${isLive ? ` (${fps} FPS)` : ""} · ${data.image_size.width}×${data.image_size.height}`;
 
   detailsCount.textContent = data.detections.length;
   detectionsBody.innerHTML = data.detections
@@ -92,9 +89,9 @@ function updateCountDisplay(data, isLive = false) {
       (d) => `
         <tr>
           <td>#${d.id}</td>
-          <td>${d.label}</td>
-          <td>${(d.confidence * 100).toFixed(1)}%</td>
-          <td>[${d.bbox.join(", ")}]</td>
+          <td>${d.label === "person (face)" ? "mặt" : "người"}</td>
+          <td>${(d.confidence * 100).toFixed(0)}%</td>
+          <td>${d.bbox.join(", ")}</td>
         </tr>
       `
     )
@@ -111,19 +108,29 @@ function switchTab(tab) {
   tabCamera.classList.toggle("active", !isUpload);
   tabCamera.setAttribute("aria-selected", String(!isUpload));
 
-  uploadPane.classList.toggle("hidden", !isUpload);
-  cameraPane.classList.toggle("hidden", isUpload);
+  uploadViewport.classList.toggle("hidden", !isUpload);
+  uploadControls.classList.toggle("hidden", !isUpload);
+  cameraViewport.classList.toggle("hidden", isUpload);
+  cameraControls.classList.toggle("hidden", isUpload);
 
   if (isUpload) {
     stopCamera();
-    inputSubtitle.textContent = "Tải lên một ảnh chụp nhóm người hoặc đám đông (JPG, PNG, WEBP).";
+    modeEyebrow.textContent = "PHÂN TÍCH HÌNH ẢNH";
   } else {
-    inputSubtitle.textContent = "Đếm người trực tiếp bằng webcam máy tính hoặc camera điện thoại.";
+    modeEyebrow.textContent = "CAMERA TRỰC TIẾP";
   }
 }
 
 tabUpload.addEventListener("click", () => switchTab("upload"));
 tabCamera.addEventListener("click", () => switchTab("camera"));
+
+// ---- Mode Pill Selector ----
+modePills.forEach((pill) => {
+  pill.addEventListener("click", () => {
+    selectedMode = pill.dataset.mode;
+    modePills.forEach((p) => p.classList.toggle("active", p === pill));
+  });
+});
 
 // ---- Photo Upload Flow ----
 function setSelectedFile(file) {
@@ -140,35 +147,38 @@ function setSelectedFile(file) {
   }
 
   selectedFile = file;
+  annotatedDataUrl = null;
   originalPreviewUrl = URL.createObjectURL(file);
-  previewImage.src = originalPreviewUrl;
-  previewImage.classList.remove("hidden");
+
+  stageImage.src = originalPreviewUrl;
+  stageImage.classList.remove("hidden");
   placeholder.classList.add("hidden");
-  fileName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-  fileBar.classList.remove("hidden");
+  fileName.textContent = `${file.name} · ${(file.size / 1024).toFixed(0)} KB`;
+  viewportToolbar.classList.remove("hidden");
+  viewToggle.classList.add("hidden");
   countBtn.disabled = false;
 }
 
 function resetSelection() {
   selectedFile = null;
+  annotatedDataUrl = null;
   imageInput.value = "";
   if (originalPreviewUrl) {
     URL.revokeObjectURL(originalPreviewUrl);
     originalPreviewUrl = null;
   }
-  previewImage.src = "";
-  previewImage.classList.add("hidden");
+  stageImage.src = "";
+  stageImage.classList.add("hidden");
   placeholder.classList.remove("hidden");
-  fileBar.classList.add("hidden");
+  viewportToolbar.classList.add("hidden");
+  viewToggle.classList.add("hidden");
   countBtn.disabled = true;
   clearError();
 }
 
-function renderResultImage() {
+function renderStageImage() {
   if (!annotatedDataUrl) return;
-  resultImage.src = activeView === "annotated" ? annotatedDataUrl : originalPreviewUrl;
-  resultImage.classList.remove("hidden");
-  emptyResult.classList.add("hidden");
+  stageImage.src = activeView === "annotated" ? annotatedDataUrl : originalPreviewUrl;
 }
 
 imageInput.addEventListener("change", (event) => {
@@ -178,7 +188,9 @@ imageInput.addEventListener("change", (event) => {
 
 clearBtn.addEventListener("click", (event) => {
   event.preventDefault();
+  event.stopPropagation();
   resetSelection();
+  imageInput.click();
 });
 
 dropzone.addEventListener("dragover", (event) => {
@@ -198,16 +210,15 @@ dropzone.addEventListener("drop", (event) => {
 });
 
 confidenceRange.addEventListener("input", () => {
-  const formatted = Number(confidenceRange.value).toFixed(2);
-  confidenceValue.textContent = formatted;
-  confidenceSummary.textContent = formatted;
+  confidenceValue.textContent = Number(confidenceRange.value).toFixed(2);
 });
 
 toggleBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", (event) => {
+    event.stopPropagation();
     activeView = btn.dataset.view;
     toggleBtns.forEach((b) => b.classList.toggle("active", b === btn));
-    renderResultImage();
+    renderStageImage();
   });
 });
 
@@ -216,13 +227,14 @@ async function runImageCount(file, modeOverride = null) {
 
   clearError();
   countBtn.disabled = true;
+  ctaArrow.classList.add("hidden");
   spinner.classList.remove("hidden");
-  btnText.textContent = "Đang phân tích ảnh...";
+  btnText.textContent = "Đang phân tích...";
 
   const formData = new FormData();
   formData.append("file", file);
   formData.append("confidence", confidenceRange.value);
-  formData.append("mode", modeOverride || modeSelect.value);
+  formData.append("mode", modeOverride || selectedMode);
   formData.append("include_image", "true");
 
   try {
@@ -241,13 +253,14 @@ async function runImageCount(file, modeOverride = null) {
     activeView = "annotated";
     toggleBtns.forEach((b) => b.classList.toggle("active", b.dataset.view === "annotated"));
     viewToggle.classList.remove("hidden");
-    renderResultImage();
+    renderStageImage();
   } catch (err) {
     showError(err.message || "Đã xảy ra lỗi khi gọi API đếm người.");
   } finally {
     countBtn.disabled = !selectedFile;
+    ctaArrow.classList.remove("hidden");
     spinner.classList.add("hidden");
-    btnText.textContent = "Đếm người (Count People)";
+    btnText.textContent = "Đếm người";
   }
 }
 
@@ -263,15 +276,14 @@ function drawOverlayBoxes(detections, frameWidth, frameHeight) {
   const ctx = cameraOverlay.getContext("2d");
   ctx.clearRect(0, 0, cameraOverlay.width, cameraOverlay.height);
 
-  // Match object-fit: contain letterbox math so boxes align tightly over the video
   const scale = Math.min(cameraOverlay.width / frameWidth, cameraOverlay.height / frameHeight);
   const drawW = frameWidth * scale;
   const drawH = frameHeight * scale;
   const offsetX = (cameraOverlay.width - drawW) / 2;
   const offsetY = (cameraOverlay.height - drawH) / 2;
 
-  ctx.lineWidth = detections.length > 12 ? 2 : 2.5;
-  ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+  ctx.lineWidth = detections.length > 12 ? 1.5 : 2;
+  ctx.font = "500 11px 'Inter', system-ui, sans-serif";
 
   for (const det of detections) {
     const [bx1, by1, bx2, by2] = det.bbox;
@@ -281,19 +293,19 @@ function drawOverlayBoxes(detections, frameWidth, frameHeight) {
     const h = (by2 - by1) * scale;
     const isFace = det.label.includes("face");
 
-    ctx.strokeStyle = isFace ? "#f59e0b" : "#14b8a6";
+    ctx.strokeStyle = isFace ? "#c88754" : "#e5d5c3";
     ctx.strokeRect(x, y, w, h);
 
     const tag = detections.length > 15 ? `#${det.id}` : `#${det.id} ${Math.round(det.confidence * 100)}%`;
     const textW = ctx.measureText(tag).width;
     const badgeW = textW + 10;
-    const badgeH = 19;
+    const badgeH = 18;
     const badgeY = Math.max(0, y - badgeH);
 
-    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+    ctx.fillStyle = "rgba(15, 13, 12, 0.86)";
     ctx.fillRect(x, badgeY, badgeW, badgeH);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(tag, x + 5, badgeY + 13);
+    ctx.fillStyle = "#f3efe9";
+    ctx.fillText(tag, x + 5, badgeY + 12.5);
   }
 }
 
@@ -320,8 +332,7 @@ async function processLiveFrame() {
 
     captureCanvas.width = cw;
     captureCanvas.height = ch;
-    const cctx = captureCanvas.getContext("2d");
-    cctx.drawImage(cameraVideo, 0, 0, cw, ch);
+    captureCanvas.getContext("2d").drawImage(cameraVideo, 0, 0, cw, ch);
 
     const blob = await new Promise((resolve) =>
       captureCanvas.toBlob(resolve, "image/jpeg", 0.78)
@@ -343,9 +354,8 @@ async function processLiveFrame() {
     if (!liveRunning) return;
 
     drawOverlayBoxes(data.detections, data.image_size.width, data.image_size.height);
-    liveBadgeText.textContent = `LIVE · ${data.count} người`;
+    liveBadgeText.textContent = `LIVE · ${formatCount(data.count)}`;
     updateCountDisplay(data, true);
-    emptyResult.textContent = `Đang đếm trực tiếp trên camera (${data.count} người). Bấm "📸 Chụp & Phân tích kỹ" để lưu ảnh đóng băng.`;
   } catch (err) {
     if (liveRunning) {
       showError("Mất kết nối tới server khi đọc khung hình camera.");
@@ -363,7 +373,7 @@ async function startCamera() {
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     showError(
-      "Trình duyệt chặn mở camera trực tiếp trên địa chỉ HTTP mạng LAN. Trên máy tính hãy mở http://localhost:8000; trên điện thoại hãy mở qua HTTPS (Cloudflare Tunnel) hoặc bấm nút 'Chụp nhanh bằng app Camera điện thoại' bên dưới."
+      "Trình duyệt yêu cầu HTTPS để mở camera trực tiếp từ thiết bị khác. Hãy dùng http://localhost:8000 trên máy tính, hoặc mở qua HTTPS / bấm 'Mở app Camera điện thoại' bên dưới."
     );
     return;
   }
@@ -385,9 +395,9 @@ async function startCamera() {
 
     cameraPlaceholder.classList.add("hidden");
     liveBadge.classList.remove("hidden");
-    liveBadgeText.textContent = "LIVE · Đang nhận diện...";
-    toggleCameraText.textContent = "⏹ Dừng Camera";
-    toggleCameraBtn.classList.add("btn-danger");
+    liveBadgeText.textContent = "LIVE · ...";
+    toggleCameraText.textContent = "Dừng camera";
+    toggleCameraBtn.classList.add("is-stop");
     switchCameraBtn.disabled = false;
     snapshotBtn.disabled = false;
 
@@ -396,9 +406,9 @@ async function startCamera() {
   } catch (err) {
     stopCamera();
     if (err.name === "NotAllowedError") {
-      showError("Bạn chưa cấp quyền truy cập Camera cho trình duyệt. Vui lòng bấm Cho phép (Allow) và thử lại.");
+      showError("Chưa cấp quyền Camera cho trình duyệt. Vui lòng cho phép và thử lại.");
     } else if (err.name === "NotFoundError") {
-      showError("Không tìm thấy webcam hoặc camera nào trên thiết bị này.");
+      showError("Không tìm thấy camera trên thiết bị này.");
     } else {
       showError(`Không thể mở camera: ${err.message}`);
     }
@@ -419,8 +429,8 @@ function stopCamera() {
   clearOverlay();
   cameraPlaceholder.classList.remove("hidden");
   liveBadge.classList.add("hidden");
-  toggleCameraText.textContent = "▶ Bật Camera & Đếm trực tiếp";
-  toggleCameraBtn.classList.remove("btn-danger");
+  toggleCameraText.textContent = "Bật camera";
+  toggleCameraBtn.classList.remove("is-stop");
   switchCameraBtn.disabled = true;
   snapshotBtn.disabled = true;
 }
@@ -452,7 +462,7 @@ snapshotBtn.addEventListener("click", async () => {
   );
   if (!blob) return;
 
-  const snapFile = new File([blob], `camera_snapshot_${Date.now()}.jpg`, {
+  const snapFile = new File([blob], `camera_${Date.now()}.jpg`, {
     type: "image/jpeg",
   });
   stopCamera();
@@ -461,7 +471,6 @@ snapshotBtn.addEventListener("click", async () => {
   await runImageCount(snapFile, "auto");
 });
 
-// Fallback mobile native camera capture (works even on plain HTTP LAN)
 mobileCaptureBtn.addEventListener("click", () => mobileCameraInput.click());
 mobileCameraInput.addEventListener("change", async (event) => {
   const [file] = event.target.files;

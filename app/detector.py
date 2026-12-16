@@ -677,10 +677,10 @@ class PeopleCounter:
         except TypeError:
             font = ImageFont.load_default()
 
-        body_color = (13, 148, 136)   # Teal for YOLO body detections
-        face_color = (245, 158, 11)   # Amber for face-fusion rescued detections
-        text_bg = (15, 23, 42)
-        text_fg = (255, 255, 255)
+        body_color = (229, 213, 195)  # Warm ivory-sand for YOLO body detections
+        face_color = (200, 135, 84)   # Warm bronze for face-fusion detections
+        text_bg = (15, 13, 12)        # Deep espresso badge
+        text_fg = (243, 239, 233)
 
         for det in detections:
             x1, y1, x2, y2 = det.bbox

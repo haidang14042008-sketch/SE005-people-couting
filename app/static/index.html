@@ -3,189 +3,180 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SE005 · People Counting — Đếm người trong ảnh &amp; Camera</title>
+  <title>People Counting — SE005</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
+  <div class="shell">
+    <!-- Minimal Studio Topbar -->
+    <header class="topbar">
       <div class="brand">
-        <span class="badge">SE005 Final Project</span>
-        <h1>People Counting <span class="muted">· Đếm người ảnh &amp; Camera</span></h1>
+        <span class="brand-mark">SE005</span>
+        <span class="brand-name">People Counting</span>
       </div>
-      <div class="model-pill" id="healthStatus">Model: YOLO11m Đa tỉ lệ + YuNet Face Fusion</div>
-    </div>
-  </header>
 
-  <main class="container main-content">
-    <section class="workspace-grid">
-      <!-- Left: Input Panel -->
-      <div class="card">
-        <div class="card-header">
-          <div class="source-tabs" role="tablist" aria-label="Chọn nguồn đầu vào">
-            <button type="button" class="tab-btn active" id="tabUpload" role="tab" aria-selected="true">
-              📷 Tải ảnh lên
-            </button>
-            <button type="button" class="tab-btn" id="tabCamera" role="tab" aria-selected="false">
-              🎥 Camera trực tiếp
-            </button>
-          </div>
-          <p class="subtitle" id="inputSubtitle">Tải lên một ảnh chụp nhóm người hoặc đám đông (JPG, PNG, WEBP).</p>
-        </div>
+      <nav class="nav-pill" role="tablist" aria-label="Nguồn đầu vào">
+        <button type="button" class="nav-tab active" id="tabUpload" role="tab" aria-selected="true">
+          Tải ảnh
+        </button>
+        <button type="button" class="nav-tab" id="tabCamera" role="tab" aria-selected="false">
+          Camera
+        </button>
+      </nav>
 
-        <!-- Panel A: Photo Upload -->
-        <div id="uploadPane">
-          <label class="dropzone" id="dropzone" for="imageInput">
-            <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp,image/bmp" hidden />
-            <div class="dropzone-placeholder" id="placeholder">
-              <div class="upload-icon" aria-hidden="true">📷</div>
-              <p class="dropzone-title">Kéo thả ảnh vào đây hoặc <span>chọn tệp</span></p>
-              <p class="dropzone-hint">Hỗ trợ JPG, PNG, WEBP · Tối đa 15 MB</p>
+      <div class="status-tag" id="healthStatus">YOLO11m · Offline</div>
+    </header>
+
+    <!-- Main Editorial Stage -->
+    <main class="stage">
+      <!-- Left: Visual Viewport (Photo / Annotated Result / Live Camera) -->
+      <section class="viewport-col">
+        <!-- Upload & Result Viewport -->
+        <div id="uploadViewport" class="viewport">
+          <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp,image/bmp" hidden />
+
+          <label class="drop-area" id="dropzone" for="imageInput">
+            <div class="empty-prompt" id="placeholder">
+              <svg class="icon-stroke" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" />
+              </svg>
+              <p class="prompt-title">Kéo thả ảnh vào đây hoặc <span>chọn tệp</span></p>
+              <p class="prompt-sub">JPG, PNG, WEBP · Tối đa 15 MB</p>
             </div>
-            <img id="previewImage" class="preview-image hidden" alt="Ảnh xem trước" />
+            <img id="stageImage" class="stage-media hidden" alt="Ảnh phân tích" />
           </label>
 
-          <div class="file-bar hidden" id="fileBar">
-            <span id="fileName" class="file-name"></span>
-            <button type="button" class="btn-link" id="clearBtn">Đổi ảnh khác</button>
+          <!-- Floating Viewport Controls -->
+          <div class="viewport-toolbar hidden" id="viewportToolbar">
+            <span class="file-chip" id="fileName"></span>
+            <div class="toolbar-right">
+              <div class="view-toggle hidden" id="viewToggle">
+                <button type="button" class="mini-pill active" data-view="annotated">Có khung</button>
+                <button type="button" class="mini-pill" data-view="original">Ảnh gốc</button>
+              </div>
+              <button type="button" class="mini-ghost" id="clearBtn">Đổi ảnh</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Camera Viewport -->
+        <div id="cameraViewport" class="viewport hidden">
+          <video id="cameraVideo" class="stage-media" autoplay playsinline muted></video>
+          <canvas id="cameraOverlay" class="camera-overlay"></canvas>
+
+          <div class="empty-prompt" id="cameraPlaceholder">
+            <svg class="icon-stroke" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+              <rect x="3" y="6" width="14" height="12" rx="2" />
+              <path d="m17 10 4-2v8l-4-2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <p class="prompt-title">Camera trực tiếp</p>
+            <p class="prompt-sub">Webcam máy tính hoặc camera điện thoại</p>
           </div>
 
-          <div class="mode-row">
-            <label for="modeSelect" class="mode-label">Chế độ nhận diện</label>
-            <select id="modeSelect" class="mode-select">
-              <option value="auto" selected>Tự động (Auto · Cận cảnh 640px / Đám đông 1280px + Face)</option>
-              <option value="standard">Tiêu chuẩn (Nhanh · Đa tỉ lệ + Face Fusion)</option>
-              <option value="crowd">Đám đông dày (Luôn quét chia ô 2×2 + Face Fusion)</option>
-            </select>
+          <div class="live-indicator hidden" id="liveBadge">
+            <span class="live-dot"></span>
+            <span id="liveBadgeText">LIVE · 0</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Minimal Readout & Controls -->
+      <aside class="panel-col">
+        <div class="panel-head">
+          <p class="eyebrow" id="modeEyebrow">PHÂN TÍCH HÌNH ẢNH</p>
+          <div class="count-readout">
+            <span class="count-num" id="countNumber">—</span>
+            <span class="count-unit" id="countLabel">người</span>
+          </div>
+          <p class="meta-line" id="metaLine">Chọn ảnh hoặc bật camera để bắt đầu đếm.</p>
+        </div>
+
+        <hr class="hairline" />
+
+        <!-- Upload Controls -->
+        <div id="uploadControls" class="controls-group">
+          <div class="field">
+            <span class="field-label">Chế độ nhận diện</span>
+            <div class="pill-group" id="modePills" role="radiogroup" aria-label="Chế độ nhận diện">
+              <button type="button" class="choice-pill active" data-mode="auto">Tự động</button>
+              <button type="button" class="choice-pill" data-mode="standard">Nhanh</button>
+              <button type="button" class="choice-pill" data-mode="crowd">Đám đông</button>
+            </div>
           </div>
 
-          <button type="button" id="countBtn" class="btn-primary" disabled>
-            <span class="btn-text">Đếm người (Count People)</span>
+          <button type="button" id="countBtn" class="cta-pill" disabled>
+            <span class="btn-text">Đếm người</span>
+            <svg class="arrow-icon" id="ctaArrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
             <span class="spinner hidden" id="spinner"></span>
           </button>
         </div>
 
-        <!-- Panel B: Live Camera -->
-        <div id="cameraPane" class="hidden">
-          <div class="camera-stage" id="cameraStage">
-            <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
-            <canvas id="cameraOverlay" class="camera-overlay"></canvas>
-            <div class="camera-placeholder" id="cameraPlaceholder">
-              <div class="upload-icon" aria-hidden="true">🎥</div>
-              <p class="dropzone-title">Bật webcam máy tính hoặc camera điện thoại</p>
-              <p class="dropzone-hint">Tự động vẽ khung và cập nhật số người liên tục theo thời gian thực</p>
-            </div>
-            <div class="live-badge hidden" id="liveBadge">
-              <span class="live-dot"></span>
-              <span id="liveBadgeText">LIVE · 0 người</span>
-            </div>
+        <!-- Camera Controls -->
+        <div id="cameraControls" class="controls-group hidden">
+          <button type="button" id="toggleCameraBtn" class="cta-pill">
+            <span id="toggleCameraText">Bật camera</span>
+            <svg class="arrow-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+
+          <div class="secondary-row">
+            <button type="button" id="switchCameraBtn" class="outline-pill" disabled>Đổi trước / sau</button>
+            <button type="button" id="snapshotBtn" class="outline-pill" disabled>Chụp phân tích</button>
           </div>
 
-          <div class="camera-actions">
-            <button type="button" id="toggleCameraBtn" class="btn-primary">
-              <span id="toggleCameraText">▶ Bật Camera &amp; Đếm trực tiếp</span>
-            </button>
-            <div class="camera-sub-actions">
-              <button type="button" id="switchCameraBtn" class="btn-secondary" disabled>
-                🔄 Đổi cam (Trước/Sau)
-              </button>
-              <button type="button" id="snapshotBtn" class="btn-secondary" disabled>
-                📸 Chụp &amp; Phân tích kỹ
-              </button>
-            </div>
-          </div>
-
-          <div class="mobile-capture-box">
-            <input type="file" id="mobileCameraInput" accept="image/*" capture="environment" hidden />
-            <button type="button" id="mobileCaptureBtn" class="btn-link">
-              📱 Chụp nhanh bằng app Camera điện thoại (dùng khi truy cập qua HTTP Wi-Fi)
-            </button>
-          </div>
+          <input type="file" id="mobileCameraInput" accept="image/*" capture="environment" hidden />
+          <button type="button" id="mobileCaptureBtn" class="text-action">
+            Mở app Camera điện thoại (dự phòng HTTP)
+          </button>
         </div>
 
-        <!-- Shared Advanced Confidence Control -->
-        <details class="advanced-panel">
-          <summary>Tùy chỉnh nâng cao · Ngưỡng tin cậy: <strong id="confidenceSummary">0.30</strong></summary>
-          <div class="control-row">
-            <div class="slider-header">
-              <label for="confidenceRange">Ngưỡng tin cậy (Confidence)</label>
-              <span class="slider-value" id="confidenceValue">0.30</span>
-            </div>
-            <input type="range" id="confidenceRange" min="0.10" max="0.85" step="0.05" value="0.30" />
-            <p class="control-hint">Mặc định 0.30 đã tối ưu cho cả ảnh và camera trực tiếp — thường không cần chỉnh lại.</p>
+        <!-- Compact Confidence Control -->
+        <div class="field confidence-field">
+          <div class="field-row">
+            <label for="confidenceRange" class="field-label">Ngưỡng tin cậy</label>
+            <span class="mono-val" id="confidenceValue">0.30</span>
           </div>
-        </details>
-
-        <div class="alert-error hidden" id="errorBox" role="alert"></div>
-      </div>
-
-      <!-- Right: Result Panel -->
-      <div class="card">
-        <div class="card-header result-header">
-          <div>
-            <h2>2. Kết quả nhận diện</h2>
-            <p class="subtitle">Số lượng người và khung bounding box từ mô hình AI.</p>
-          </div>
-          <div class="view-toggle hidden" id="viewToggle">
-            <button type="button" class="toggle-btn active" data-view="annotated">Có khung</button>
-            <button type="button" class="toggle-btn" data-view="original">Ảnh gốc</button>
-          </div>
+          <input type="range" id="confidenceRange" min="0.10" max="0.85" step="0.05" value="0.30" />
         </div>
 
-        <div class="count-banner" id="countBanner">
-          <div class="count-number" id="countNumber">—</div>
-          <div class="count-meta">
-            <div class="count-label" id="countLabel">Chưa có kết quả</div>
-            <div class="meta-chips" id="metaChips">
-              <span class="chip">Tải ảnh hoặc bật Camera để bắt đầu</span>
-            </div>
-          </div>
-        </div>
+        <div class="error-banner hidden" id="errorBox" role="alert"></div>
 
-        <div class="result-stage" id="resultStage">
-          <div class="empty-result" id="emptyResult">
-            Ảnh kết quả với khung đánh số từng người sẽ hiển thị tại đây.
-          </div>
-          <img id="resultImage" class="result-image hidden" alt="Ảnh đã nhận diện người" />
-        </div>
-
-        <details class="details-panel hidden" id="detailsPanel">
-          <summary>Chi tiết từng đối tượng phát hiện (<span id="detailsCount">0</span>)</summary>
+        <!-- Expandable Detection Coordinates -->
+        <details class="details-drawer hidden" id="detailsPanel">
+          <summary>Chi tiết tọa độ (<span id="detailsCount">0</span>)</summary>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Nhãn</th>
-                  <th>Độ tin cậy</th>
-                  <th>Tọa độ (x1, y1, x2, y2)</th>
+                  <th>Loại</th>
+                  <th>Tin cậy</th>
+                  <th>Khung</th>
                 </tr>
               </thead>
               <tbody id="detectionsBody"></tbody>
             </table>
           </div>
         </details>
-      </div>
-    </section>
+      </aside>
+    </main>
 
-    <!-- Compact Flow Strip (SE005 Slide 3) -->
-    <section class="flow-strip" aria-label="Luồng hoạt động của hệ thống">
-      <div class="flow-step">
-        <span class="step-num">Input</span>
-        <span>1 ảnh hoặc khung hình Camera trực tiếp</span>
-      </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-step">
-        <span class="step-num">AI Model</span>
-        <span>Pretrained YOLO11m (Đa tỉ lệ 640/1280px + Chia ô) + YuNet Face Fusion</span>
-      </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-step">
-        <span class="step-num">Output</span>
-        <span>Tổng số người + khung nhận diện thời gian thực</span>
-      </div>
-    </section>
-  </main>
+    <!-- Minimal Footer -->
+    <footer class="footer">
+      <span>Input · Ảnh / Camera</span>
+      <span class="sep">/</span>
+      <span>Model · YOLO11m + YuNet</span>
+      <span class="sep">/</span>
+      <span>Output · Số người &amp; Khung</span>
+    </footer>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>
