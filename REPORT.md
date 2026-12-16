@@ -8,7 +8,7 @@
   - Trần Ngọc Quốc Khánh — `26520890`
   - Lê Gia Phúc — `26521617`
   - Phùng Hải Đăng — `26520257`
-- **Link GitHub Repository:** `<Điền link GitHub sau khi push code tại đây>`
+- **Link GitHub Repository:** https://github.com/haidang14042008-sketch/SE005-people-couting
 
 ---
 

@@ -187,7 +187,7 @@ def build_presentation() -> Path:
         "Đề tài số 8: People Counting (Crowd photo → Number of people detected)",
         "Thành viên: Nguyễn Anh Khoa (26520919)  ·  Trần Ngọc Quốc Khánh (26520890)",
         "                    Lê Gia Phúc (26521617)  ·  Phùng Hải Đăng (26520257)",
-        "GitHub Repository: <Điền link GitHub sau khi push>",
+        "GitHub Repository: https://github.com/haidang14042008-sketch/SE005-people-couting",
     ]
     for i, text in enumerate(lines):
         mp = mtf.paragraphs[0] if i == 0 else mtf.add_paragraph()
