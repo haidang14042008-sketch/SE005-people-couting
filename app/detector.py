@@ -26,7 +26,7 @@ YOLO_IOU_THRESHOLD = 0.60
 NMS_IOU_THRESHOLD = 0.55
 TILE_OVERLAP = 0.25
 FACE_SCORE_NORMAL = 0.68
-FACE_SCORE_CROWD = 0.58
+FACE_SCORE_CROWD = 0.55
 FACE_MAX_SIDE = 1600
 VALID_MODES = {"auto", "standard", "crowd"}
 
@@ -470,7 +470,9 @@ class PeopleCounter:
         head_zone_ratio = 0.42 if aspect >= 1.7 else 0.65
 
         pad_x = max(6.0, body.width * 0.14)
-        pad_y_top = max(6.0, body.height * 0.10)
+        # Keep top margin tight so a 2nd-row face standing directly above a tall
+        # front-row body box is never swallowed by the front-row box.
+        pad_y_top = min(8.0, face.height * 0.20)
 
         in_x = (body.x1 - pad_x) <= face.cx <= (body.x2 + pad_x)
         in_y = (body.y1 - pad_y_top) <= face.cy <= (body.y1 + body.height * head_zone_ratio)
