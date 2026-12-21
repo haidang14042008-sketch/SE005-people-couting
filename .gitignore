@@ -8,3 +8,4 @@ models/*.pt
 .DS_Store
 Thumbs.db
 ~$*
+scripts/_slide_bg/
